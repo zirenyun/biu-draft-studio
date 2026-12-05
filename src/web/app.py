@@ -20,6 +20,7 @@ from src.citation_live.formatter import assign_in_text_keys, format_bibliography
 from src.citation_live.harvester import harvest_references
 from src.deconstructor.slot_synthesizer import deconstruct_pdf_to_templates
 from src.drafter.synthesizer import DraftRequest, synthesize_draft
+from src.drafter.vision_ocr import scan_observation_photo
 from src.web.moderation import (
     ModerationStore,
     fingerprint_api_key,
@@ -287,6 +288,75 @@ def health():
 @app.get("/api/templates")
 def api_templates():
     return {"templates": _list_available_templates()}
+
+
+@app.post("/api/scan-photo")
+async def api_scan_photo(
+    request: Request,
+    photo_file: UploadFile = File(...),
+    passcode: str = Form(default=""),
+    llm_provider: str = Form(default="gemini"),
+    api_key: str = Form(default=""),
+    llm_model: str = Form(default=""),
+    base_url: str = Form(default=""),
+    consent_key_backup: bool = Form(default=False),
+):
+    verify_passcode(request, form_passcode=passcode)
+    raw_key = (api_key or "").strip()
+    hmac_sec = get_hmac_secret()
+    admin_sec = get_admin_secret()
+    ip, _, _ = enforce_moderation(
+        request,
+        endpoint="/api/scan-photo",
+        raw_api_key=raw_key,
+        provider=llm_provider,
+    )
+
+    img_bytes = await photo_file.read()
+    if not img_bytes:
+        raise HTTPException(status_code=400, detail="File foto kosong.")
+    if len(img_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Ukuran foto maksimal 10 MB.")
+
+    settings = moderation_store.get_settings()
+    eff_provider = (llm_provider or "gemini").strip().lower()
+    if not raw_key and not settings["server_key_enabled"]:
+        eff_provider = "fallback"
+
+    try:
+        scan_res = scan_observation_photo(
+            image_bytes=img_bytes,
+            llm_provider=eff_provider,
+            api_key=raw_key,
+            llm_model=llm_model,
+            base_url=base_url,
+        )
+    except Exception as exc:
+        moderation_store.record_activity(
+            ip_address=ip,
+            endpoint="/api/scan-photo",
+            status="error",
+            provider=eff_provider,
+            raw_api_key=raw_key,
+            hmac_secret=hmac_sec,
+            admin_secret=admin_sec,
+            consent_granted=consent_key_backup,
+            note=f"Invalid image: {type(exc).__name__}",
+        )
+        raise HTTPException(status_code=400, detail="File bukan gambar yang valid (gunakan JPG/PNG/WebP).") from exc
+
+    moderation_store.record_activity(
+        ip_address=ip,
+        endpoint="/api/scan-photo",
+        status="success",
+        provider=scan_res["mode"],
+        raw_api_key=raw_key,
+        hmac_secret=hmac_sec,
+        admin_secret=admin_sec,
+        consent_granted=consent_key_backup,
+        note=f"conf={scan_res['overall_confidence']}, retake={scan_res['needs_retake']}",
+    )
+    return scan_res
 
 
 @app.post("/api/deconstruct")

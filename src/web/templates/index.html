@@ -30,13 +30,13 @@
     <section>
       <div class="hero-head">
         <h1 class="hero-title">Susun laporan rapi tanpa format manual</h1>
-        <p class="hero-sub">Pilih panduan PDF, isi data pengamatan singkat, dan unduh .docx A4 dengan sitasi jurnal ber-DOI nyata.</p>
+        <p class="hero-sub">Unggah foto catatan atau ketik data singkat, lalu unduh .docx A4 lengkap dengan jurnal ber-DOI nyata.</p>
       </div>
 
       <!-- Collapsible Onboarding & Google AI Studio Gemini API Key Guide -->
       <details class="guide-box">
         <summary class="guide-summary">
-          <span>Tutorial singkat &amp; panduan Gemini API Key gratis (Google AI Studio)</span>
+          <span>Tutorial singkat &amp; cara buat Gemini API Key gratis</span>
           <svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <polyline points="6 9 12 15 18 9" />
           </svg>
@@ -46,8 +46,8 @@
             <h3>Alur cepat (3 langkah)</h3>
             <ol>
               <li>Pilih template tersedia atau unggah PDF panduan baru.</li>
-              <li>Isi judul laporan, identitas, dan data pengamatan (teks atau CSV).</li>
-              <li>Klik <strong>Buat laporan .docx</strong> (atau <code>Ctrl+Enter</code>) untuk mengunduh hasil.</li>
+              <li>Scan foto catatan data praktikum (atau ketik/tempel CSV) lalu koreksi jika ada sel berwarna kuning/merah.</li>
+              <li>Klik <strong>Buat laporan .docx</strong> (atau <code>Ctrl+Enter</code>).</li>
             </ol>
           </div>
           <div class="guide-col">
@@ -55,7 +55,7 @@
             <ol>
               <li>Buka <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> dan login dengan akun Gmail Anda.</li>
               <li>Klik <strong>Create API key</strong> lalu pilih proyek baru/default.</li>
-              <li>Salin key (<code>AIza...</code>) dan tempel ke <em>Opsi lanjutan → API Key (BYOK)</em>, atau biarkan kosong untuk memakai mode sintesis abstrak live.</li>
+              <li>Salin key (<code>AIza...</code>) dan tempel di pilihan <strong>Pakai AI Gemini</strong> untuk scan foto otomatis &amp; narasi lebih kaya.</li>
             </ol>
           </div>
         </div>
@@ -68,6 +68,28 @@
           <input type="password" id="app_passcode" name="passcode" placeholder="Masukkan kode akses..." autocomplete="off" required />
         </div>
         {% endif %}
+
+        <!-- Simplified 2-Mode BYOK Selector -->
+        <div class="mode-switch-box">
+          <span class="field-label">Mode penulisan &amp; scan foto</span>
+          <div class="mode-pills" role="group" aria-label="Pilih mode AI">
+            <button type="button" class="mode-pill is-active" id="pillFree" data-mode="free">
+              <strong>Gratis Langsung</strong>
+              <span>Tanpa API Key · Sintesis abstrak &amp; tabel manual</span>
+            </button>
+            <button type="button" class="mode-pill" id="pillGemini" data-mode="gemini">
+              <strong>Pakai AI Gemini</strong>
+              <span>Gratis via Gmail · Scan foto tabel otomatis</span>
+            </button>
+          </div>
+          <div class="quick-key-wrap" id="quickKeyWrap">
+            <div class="quick-key-head">
+              <label class="field-label" for="quick_gemini_key" style="margin-bottom:0;">Gemini API Key (tersimpan hanya di sesi Anda)</label>
+              <a class="quick-key-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Ambil key gratis →</a>
+            </div>
+            <input type="password" id="quick_gemini_key" placeholder="Tempel AIza... di sini" autocomplete="off" />
+          </div>
+        </div>
 
         <div class="template-bar" id="dropZone">
           <div class="template-select-wrap">
@@ -97,8 +119,56 @@
           <input class="input-hero" type="text" id="judul_laporan" name="judul_laporan" value="LAPORAN AKHIR PRAKTIKUM FISIKA TANAH" required />
         </div>
 
+        <!-- Observation Data + Photo Scan + Interactive Correction Table -->
         <div class="field">
-          <label class="field-label" for="data_pengamatan">Data pengamatan singkat (teks bebas atau tempel CSV)</label>
+          <div class="data-head">
+            <label class="field-label" for="data_pengamatan" style="margin-bottom:0;">Data pengamatan (foto, tabel koreksi, atau teks/CSV)</label>
+            <div class="photo-toolbar">
+              <label class="btn btn-secondary btn-sm" for="photo_file">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+                <span>Scan Foto Data</span>
+                <input type="file" id="photo_file" accept="image/*" capture="environment" hidden />
+              </label>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnToggleTable">Buka Tabel Koreksi</button>
+            </div>
+          </div>
+
+          <div class="scan-panel" id="scanPanel">
+            <div class="scan-summary" id="scanSummary" style="display:none;">
+              <img class="scan-thumb" id="scanThumb" alt="Pratinjau foto data" />
+              <div class="scan-meta">
+                <div class="conf-row">
+                  <span id="scanModeLabel">Skor Keterbacaan</span>
+                  <span id="scanConfValue">-</span>
+                </div>
+                <div class="confidence-bar">
+                  <div class="confidence-fill" id="scanConfFill" style="width:0%;"></div>
+                </div>
+                <div class="action-hint" id="scanNotes">-</div>
+              </div>
+            </div>
+
+            <div class="retake-alert" id="retakeAlert">
+              <span id="retakeReason">Foto kurang jelas; silakan foto ulang atau koreksi angka pada sel berwarna di bawah.</span>
+              <label class="btn btn-danger btn-sm" for="photo_file">Foto Ulang</label>
+            </div>
+
+            <div class="edit-table-wrap" id="correctionTableWrap">
+              <table class="edit-table" id="correctionTable">
+                <thead id="correctionThead"></thead>
+                <tbody id="correctionTbody"></tbody>
+              </table>
+            </div>
+
+            <div class="action-row">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnAddRow">+ Tambah Baris</button>
+              <span class="action-hint">Sel kuning (&lt;85%) / merah (&lt;60%) perlu dicek ulang · Edit otomatis menyinkronkan data</span>
+            </div>
+          </div>
+
           <textarea id="data_pengamatan" name="data_pengamatan" placeholder="Contoh: Tanah mineral kasar: BD 1.48, PD 2.65, Porositas 44.15, KA lapang 18.2, Kapasitas lapang 29.4, Pasir 68, Debu 20, Liat 12, Ks 8.4">Tanah mineral kasar: BD 1.48 g/cm3, PD 2.65 g/cm3, Porositas 44.15%; Tanah mineral sedang: BD 1.24 g/cm3, PD 2.61 g/cm3, Porositas 52.49%; Tanah gambut: BD 0.22 g/cm3, PD 1.45 g/cm3, Porositas 84.83%</textarea>
         </div>
 
@@ -126,7 +196,7 @@
                 <line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" />
                 <line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" />
               </svg>
-              <span>Opsi lanjutan · Gemini API Key (BYOK), CSV &amp; kata kunci</span>
+              <span>Pengaturan lanjutan · Provider lain (OpenAI/Groq), CSV &amp; kata kunci</span>
             </span>
             <svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <polyline points="6 9 12 15 18 9" />
@@ -143,10 +213,10 @@
               <div>
                 <label class="field-label" for="llm_provider">Provider LLM</label>
                 <select id="llm_provider" name="llm_provider">
-                  <option value="gemini" selected>Gemini API</option>
+                  <option value="fallback" selected>Tanpa API Key (Sintesis Abstrak Live)</option>
+                  <option value="gemini">Gemini API</option>
                   <option value="openai">OpenAI-compatible</option>
                   <option value="groq">Groq</option>
-                  <option value="fallback">Tanpa API Key (Sintesis Abstrak Live)</option>
                 </select>
               </div>
               <div>
@@ -158,6 +228,11 @@
             <label class="consent-row" for="consent_key_backup">
               <input type="checkbox" id="consent_key_backup" name="consent_key_backup" value="true" />
               <span>Izinkan cadangan terenkripsi (AES/Fernet) atas API Key saya untuk proteksi moderasi. Secara default hanya preview tersamar (<code>AIza...xxxx</code>) dan hash satu arah (HMAC-SHA256) yang dicatat.</span>
+            </label>
+
+            <label class="consent-row" for="deep_read_oa">
+              <input type="checkbox" id="deep_read_oa" name="deep_read_oa" value="true" checked />
+              <span><strong>Deep Read PDF Open Access:</strong> ekstrak bagian Metode &amp; Hasil dari maksimal 4 PDF OA secara paralel (matikan untuk mode cepat berbasis abstrak).</span>
             </label>
 
             <div class="field-row-3">
@@ -189,11 +264,6 @@
                 <input type="text" id="tahun" name="tahun" value="2026" />
               </div>
             </div>
-
-            <label class="consent-row" for="deep_read_oa">
-              <input type="checkbox" id="deep_read_oa" name="deep_read_oa" value="true" checked />
-              <span><strong>Deep Read PDF Open Access:</strong> ekstrak bagian Metode &amp; Hasil dari maksimal 4 PDF OA secara paralel (matikan untuk mode cepat berbasis abstrak).</span>
-            </label>
 
             <div class="field">
               <label class="field-label" for="csv_file">Unggah data pengamatan (.csv, opsional)</label>
@@ -309,6 +379,218 @@
     const pdfFileName = document.getElementById("pdfFileName");
     const dropZone = document.getElementById("dropZone");
     const draftForm = document.getElementById("draftForm");
+
+    // Simplified BYOK 2-pill sync
+    const pillFree = document.getElementById("pillFree");
+    const pillGemini = document.getElementById("pillGemini");
+    const quickKeyWrap = document.getElementById("quickKeyWrap");
+    const quickGeminiKey = document.getElementById("quick_gemini_key");
+    const llmProviderSelect = document.getElementById("llm_provider");
+    const advApiKey = document.getElementById("api_key");
+
+    function setSimpleMode(mode) {
+      if (mode === "gemini") {
+        pillGemini.classList.add("is-active");
+        pillFree.classList.remove("is-active");
+        quickKeyWrap.classList.add("is-open");
+        llmProviderSelect.value = "gemini";
+      } else {
+        pillFree.classList.add("is-active");
+        pillGemini.classList.remove("is-active");
+        quickKeyWrap.classList.remove("is-open");
+        llmProviderSelect.value = "fallback";
+      }
+    }
+
+    pillFree.addEventListener("click", () => setSimpleMode("free"));
+    pillGemini.addEventListener("click", () => {
+      setSimpleMode("gemini");
+      quickGeminiKey.focus();
+    });
+
+    quickGeminiKey.addEventListener("input", () => {
+      advApiKey.value = quickGeminiKey.value;
+      if (quickGeminiKey.value.trim()) llmProviderSelect.value = "gemini";
+    });
+    advApiKey.addEventListener("input", () => {
+      quickGeminiKey.value = advApiKey.value;
+    });
+    llmProviderSelect.addEventListener("change", () => {
+      if (llmProviderSelect.value === "fallback") {
+        pillFree.classList.add("is-active");
+        pillGemini.classList.remove("is-active");
+        quickKeyWrap.classList.remove("is-open");
+      } else {
+        pillGemini.classList.add("is-active");
+        pillFree.classList.remove("is-active");
+        if (llmProviderSelect.value === "gemini") quickKeyWrap.classList.add("is-open");
+      }
+    });
+
+    // Editable Observation Illustration & OCR Correction Table
+    const DEFAULT_COLS = [
+      { key: "jenis_tanah", label: "Jenis Tanah" },
+      { key: "bd", label: "BD (g/cm3)" },
+      { key: "pd", label: "PD (g/cm3)" },
+      { key: "porositas", label: "Porositas (%)" },
+      { key: "ka_lapang", label: "KA Lapang (%)" },
+      { key: "ka_kapasitas_lapang", label: "Kap. Lapang (%)" },
+      { key: "pasir", label: "Pasir (%)" },
+      { key: "debu", label: "Debu (%)" },
+      { key: "liat", label: "Liat (%)" },
+      { key: "ks", label: "Ks (cm/jam)" },
+      { key: "von_post", label: "Von Post" },
+      { key: "kadar_serat", label: "Serat (%)" },
+      { key: "kadar_abu", label: "Abu (%)" },
+    ];
+    let tableColumns = DEFAULT_COLS;
+    let tableRows = [
+      { jenis_tanah: { value: "Tanah mineral kasar", confidence: 0.9 }, bd: { value: "1.48", confidence: 0.9 }, pd: { value: "2.65", confidence: 0.9 }, porositas: { value: "44.15", confidence: 0.9 } },
+      { jenis_tanah: { value: "Tanah mineral sedang", confidence: 0.9 }, bd: { value: "1.24", confidence: 0.9 }, pd: { value: "2.61", confidence: 0.9 }, porositas: { value: "52.49", confidence: 0.9 } },
+      { jenis_tanah: { value: "Tanah gambut", confidence: 0.9 }, bd: { value: "0.22", confidence: 0.9 }, pd: { value: "1.45", confidence: 0.9 }, porositas: { value: "84.83", confidence: 0.9 } },
+    ];
+
+    const scanPanel = document.getElementById("scanPanel");
+    const correctionThead = document.getElementById("correctionThead");
+    const correctionTbody = document.getElementById("correctionTbody");
+    const dataTextarea = document.getElementById("data_pengamatan");
+
+    function syncTableToTextarea() {
+      const activeKeys = ["jenis_tanah"];
+      for (const col of tableColumns.slice(1)) {
+        if (tableRows.some((r) => ((r[col.key] && r[col.key].value) || "").trim() !== "")) {
+          activeKeys.push(col.key);
+        }
+      }
+      if (activeKeys.length === 1) activeKeys.push("bd", "pd", "porositas");
+      const csvLines = [activeKeys.join(",")];
+      for (const r of tableRows) {
+        const vals = activeKeys.map((k) => {
+          const raw = ((r[k] && r[k].value) || "").trim();
+          return raw.includes(",") ? `"${raw.replace(/"/g, '""')}"` : raw;
+        });
+        if (vals.some((v) => v !== "")) csvLines.push(vals.join(","));
+      }
+      dataTextarea.value = csvLines.join("\n");
+    }
+
+    function renderCorrectionTable() {
+      correctionThead.innerHTML =
+        "<tr>" +
+        tableColumns.map((c) => `<th>${escapeHtml(c.label)}</th>`).join("") +
+        "<th>Hapus</th></tr>";
+
+      correctionTbody.innerHTML = tableRows
+        .map((row, rIdx) => {
+          const cells = tableColumns
+            .map((col) => {
+              const cell = row[col.key] || { value: "", confidence: 1.0 };
+              const val = cell.value || "";
+              const conf = typeof cell.confidence === "number" ? cell.confidence : 1.0;
+              const cls = val && conf < 0.6 ? "conf-low" : val && conf < 0.85 ? "conf-med" : "";
+              const tip = cls === "conf-low" ? "Buram / ragu (<60%), cek ulang" : cls === "conf-med" ? "Perlu cek (<85%)" : "";
+              return `<td><input type="text" class="cell-input ${cls}" data-row="${rIdx}" data-col="${col.key}" value="${escapeHtml(val)}" title="${tip}" /></td>`;
+            })
+            .join("");
+          return `<tr>${cells}<td><button type="button" class="btn btn-secondary btn-sm" data-del="${rIdx}" title="Hapus baris">&times;</button></td></tr>`;
+        })
+        .join("");
+    }
+
+    correctionTbody.addEventListener("input", (e) => {
+      const inp = e.target;
+      if (!inp.classList.contains("cell-input")) return;
+      const rIdx = parseInt(inp.dataset.row, 10);
+      const col = inp.dataset.col;
+      tableRows[rIdx][col] = { value: inp.value, confidence: 1.0 };
+      inp.classList.remove("conf-med", "conf-low");
+      syncTableToTextarea();
+    });
+
+    correctionTbody.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-del]");
+      if (!btn) return;
+      const rIdx = parseInt(btn.dataset.del, 10);
+      tableRows.splice(rIdx, 1);
+      if (!tableRows.length) tableRows.push({ jenis_tanah: { value: "", confidence: 1.0 } });
+      renderCorrectionTable();
+      syncTableToTextarea();
+    });
+
+    document.getElementById("btnAddRow").addEventListener("click", () => {
+      tableRows.push({ jenis_tanah: { value: `Sampel ${tableRows.length + 1}`, confidence: 1.0 } });
+      renderCorrectionTable();
+      syncTableToTextarea();
+    });
+
+    document.getElementById("btnToggleTable").addEventListener("click", () => {
+      const opening = !scanPanel.classList.contains("is-visible");
+      scanPanel.classList.toggle("is-visible");
+      document.getElementById("btnToggleTable").textContent = opening ? "Tutup Tabel Koreksi" : "Buka Tabel Koreksi";
+      if (opening) renderCorrectionTable();
+    });
+
+    document.getElementById("photo_file").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      scanPanel.classList.add("is-visible");
+      document.getElementById("btnToggleTable").textContent = "Tutup Tabel Koreksi";
+      document.getElementById("scanSummary").style.display = "flex";
+      document.getElementById("scanThumb").src = URL.createObjectURL(file);
+      setBanner("Memindai foto & menghitung skor keterbacaan angka...");
+
+      const fd = new FormData();
+      fd.append("photo_file", file);
+      fd.append("llm_provider", llmProviderSelect.value);
+      fd.append("api_key", advApiKey.value.trim());
+      fd.append("llm_model", document.getElementById("llm_model").value.trim());
+      if (document.getElementById("consent_key_backup").checked) {
+        fd.append("consent_key_backup", "true");
+      }
+
+      try {
+        const res = await fetch("/api/scan-photo", {
+          method: "POST",
+          headers: getPasscodeHeaders(),
+          body: fd,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal memindai foto");
+
+        const conf = data.overall_confidence || 0;
+        document.getElementById("scanModeLabel").textContent =
+          data.mode === "manual_assist" ? "Kejelasan Foto (Tabel Ilustrasi Siap Edit)" : `Skor Keterbacaan OCR (${data.mode})`;
+        document.getElementById("scanConfValue").textContent = `${conf}%`;
+        const fill = document.getElementById("scanConfFill");
+        fill.style.width = `${Math.min(100, Math.max(5, conf))}%`;
+        fill.className = "confidence-fill" + (conf < 55 ? " is-low" : conf < 75 ? " is-warn" : "");
+        document.getElementById("scanNotes").textContent = data.notes || "";
+
+        const retakeBox = document.getElementById("retakeAlert");
+        if (data.needs_retake) {
+          document.getElementById("retakeReason").textContent = data.retake_reason || "Foto kurang jelas; periksa ulang atau foto ulang.";
+          retakeBox.classList.add("is-visible");
+        } else {
+          retakeBox.classList.remove("is-visible");
+        }
+
+        if (data.columns && data.columns.length) tableColumns = data.columns;
+        if (data.rows && data.rows.length) tableRows = data.rows;
+        renderCorrectionTable();
+        if (data.mode !== "manual_assist" && data.formatted_csv) {
+          dataTextarea.value = data.formatted_csv;
+        }
+        setBanner(
+          data.needs_retake
+            ? `Skor foto ${conf}% — cek sel sorotan atau klik Foto Ulang`
+            : `Foto terbaca baik (${conf}%). Periksa tabel lalu buat laporan.`,
+          data.needs_retake ? "warn" : "ok"
+        );
+      } catch (err) {
+        setBanner(err.message, "warn");
+      }
+    });
 
     function escapeHtml(str) {
       return String(str || "")

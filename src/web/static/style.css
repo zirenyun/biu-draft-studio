@@ -37,8 +37,8 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 14.5px;
-  line-height: 1.5;
+  font-size: clamp(15px, 0.35vw + 14.5px, 16.5px);
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -159,15 +159,15 @@ body {
 .hero-title {
   margin: 0 0 6px;
   font-family: var(--font-serif);
-  font-size: 32px;
+  font-size: clamp(26px, 3.6vw, 34px);
   font-weight: 400;
-  line-height: 1.12;
+  line-height: 1.14;
   letter-spacing: -0.015em;
 }
 
 .hero-sub {
   margin: 0;
-  font-size: 14px;
+  font-size: clamp(14px, 0.3vw + 13.5px, 15.5px);
   color: var(--ink-2);
 }
 
@@ -332,7 +332,7 @@ body {
 
 .field-label {
   display: block;
-  font-size: 12px;
+  font-size: clamp(12.5px, 0.25vw + 12px, 13.5px);
   font-weight: 500;
   color: var(--ink-2);
   margin-bottom: 5px;
@@ -345,14 +345,30 @@ input[type="file"],
 select,
 textarea {
   width: 100%;
-  padding: 8px 10px;
+  padding: 9px 11px;
   border: 1px solid var(--hairline-strong);
   border-radius: 7px;
   background: var(--surface);
   color: var(--ink);
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 14.5px;
+  min-height: 40px;
   transition: opacity 150ms var(--ease);
+}
+
+@media (max-width: 768px) {
+  input[type="text"],
+  input[type="password"],
+  input[type="number"],
+  select,
+  textarea {
+    font-size: 16px;
+    min-height: 44px;
+    padding: 10px 12px;
+  }
+  .btn {
+    min-height: 44px;
+  }
 }
 
 input:focus,
@@ -863,7 +879,255 @@ table.data-table th {
 
 .site-foot {
   text-align: center;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--ink-3);
   padding: 0 24px 28px;
+}
+
+/* Simplified BYOK Switch */
+.mode-switch-box {
+  margin-bottom: 14px;
+}
+
+.mode-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.mode-pill {
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg);
+  color: var(--ink-2);
+  cursor: pointer;
+  font-family: inherit;
+  transition: opacity 150ms var(--ease), transform 150ms var(--ease);
+}
+
+.mode-pill strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.mode-pill span {
+  display: block;
+  font-size: 11.8px;
+  color: var(--ink-3);
+}
+
+.mode-pill.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.quick-key-wrap {
+  display: none;
+  margin-top: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--bg);
+  animation: fadeIn 160ms var(--ease);
+}
+
+.quick-key-wrap.is-open {
+  display: block;
+}
+
+.quick-key-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.quick-key-link {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Photo Scan + Confidence + Interactive Table */
+.data-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.photo-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.scan-panel {
+  display: none;
+  margin-top: 10px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--bg);
+  animation: fadeIn 160ms var(--ease);
+}
+
+.scan-panel.is-visible {
+  display: block;
+}
+
+.scan-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.scan-thumb {
+  width: 58px;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--hairline-strong);
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.scan-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.conf-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+
+.confidence-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--hairline);
+  overflow: hidden;
+  margin-bottom: 5px;
+}
+
+.confidence-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: transform 160ms var(--ease), opacity 160ms var(--ease);
+}
+
+.confidence-fill.is-warn {
+  background: #d97706;
+}
+
+.confidence-fill.is-low {
+  background: var(--danger);
+}
+
+.retake-alert {
+  display: none;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(185, 28, 28, 0.25);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 12.5px;
+  margin-bottom: 10px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.retake-alert.is-visible {
+  display: flex;
+}
+
+.edit-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--hairline);
+  border-radius: 7px;
+  background: var(--surface);
+  margin-bottom: 8px;
+}
+
+table.edit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+table.edit-table th,
+table.edit-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--hairline);
+  border-right: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+
+table.edit-table th {
+  background: var(--raised);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+table.edit-table th:first-child,
+table.edit-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--surface);
+  min-width: 135px;
+}
+
+table.edit-table th:first-child {
+  background: var(--raised);
+}
+
+.cell-input {
+  width: 82px;
+  min-height: 32px !important;
+  padding: 4px 6px !important;
+  font-size: 13px !important;
+  border-radius: 5px !important;
+  font-family: var(--font-mono) !important;
+}
+
+td:first-child .cell-input {
+  width: 145px;
+  font-family: var(--font-sans) !important;
+}
+
+.cell-input.conf-med {
+  background: #fef7e6 !important;
+  border-color: #d97706 !important;
+}
+
+.cell-input.conf-low {
+  background: #fef2f2 !important;
+  border-color: #dc2626 !important;
+}
+
+@media (max-width: 600px) {
+  .mode-pills {
+    grid-template-columns: 1fr;
+  }
 }
