@@ -1,1 +1,1 @@
-"""Test suite for biu-draft-studio."""
+"""Test suite for DraftLab."""

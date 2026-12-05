@@ -192,7 +192,7 @@ def test_resolve_host_port_for_local_hf_and_railway(monkeypatch):
 
     assert resolve_host_port() == ("127.0.0.1", 8080)
 
-    monkeypatch.setenv("SPACE_ID", "user/biu-draft-studio")
+    monkeypatch.setenv("SPACE_ID", "user/draftlab")
     assert resolve_host_port() == ("0.0.0.0", 7860)
 
     monkeypatch.delenv("SPACE_ID", raising=False)

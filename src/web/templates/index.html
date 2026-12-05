@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BIU Draft Studio</title>
+  <title>DraftLab — Laporan Akademik &amp; Sitasi DOI</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -18,28 +18,57 @@
         <line x1="8" y1="13" x2="16" y2="13" />
         <line x1="8" y1="17" x2="13" y2="17" />
       </svg>
-      <span class="brand-name">BIU Draft Studio</span>
+      <span class="brand-name">DraftLab</span>
     </a>
-    <span class="topbar-meta">OpenAlex + Crossref · A4 4-3-3-3</span>
+    <div class="topbar-right">
+      <span class="topbar-meta">OpenAlex + Crossref · A4 4-3-3-3</span>
+      <a class="nav-link" href="/admin">Admin</a>
+    </div>
   </header>
 
   <main class="workspace">
-    <!-- Left Column: Blackbox Composer -->
     <section>
       <div class="hero-head">
-        <h1 class="hero-title">Tulis laporan akhir tanpa merapikan format manual</h1>
-        <p class="hero-sub">Pilih panduan PDF, masukkan topik dan data singkat, lalu unduh .docx siap cetak lengkap dengan kutipan jurnal ber-DOI nyata.</p>
+        <h1 class="hero-title">Susun laporan rapi tanpa format manual</h1>
+        <p class="hero-sub">Pilih panduan PDF, isi data pengamatan singkat, dan unduh .docx A4 dengan sitasi jurnal ber-DOI nyata.</p>
       </div>
+
+      <!-- Collapsible Onboarding & Google AI Studio Gemini API Key Guide -->
+      <details class="guide-box">
+        <summary class="guide-summary">
+          <span>Tutorial singkat &amp; panduan Gemini API Key gratis (Google AI Studio)</span>
+          <svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </summary>
+        <div class="guide-body">
+          <div class="guide-col">
+            <h3>Alur cepat (3 langkah)</h3>
+            <ol>
+              <li>Pilih template tersedia atau unggah PDF panduan baru.</li>
+              <li>Isi judul laporan, identitas, dan data pengamatan (teks atau CSV).</li>
+              <li>Klik <strong>Buat laporan .docx</strong> (atau <code>Ctrl+Enter</code>) untuk mengunduh hasil.</li>
+            </ol>
+          </div>
+          <div class="guide-col">
+            <h3>Membuat Gemini API Key gratis</h3>
+            <ol>
+              <li>Buka <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> dan login dengan akun Gmail Anda.</li>
+              <li>Klik <strong>Create API key</strong> lalu pilih proyek baru/default.</li>
+              <li>Salin key (<code>AIza...</code>) dan tempel ke <em>Opsi lanjutan → API Key (BYOK)</em>, atau biarkan kosong untuk memakai mode sintesis abstrak live.</li>
+            </ol>
+          </div>
+        </div>
+      </details>
 
       <form id="draftForm" class="composer">
         {% if passcode_required %}
         <div class="field">
-          <label class="field-label" for="app_passcode">Kode akses tester (APP_PASSCODE)</label>
-          <input type="password" id="app_passcode" name="passcode" placeholder="Masukkan kode akses dari pemilik..." autocomplete="off" required />
+          <label class="field-label" for="app_passcode">Kode akses tester</label>
+          <input type="password" id="app_passcode" name="passcode" placeholder="Masukkan kode akses..." autocomplete="off" required />
         </div>
         {% endif %}
 
-        <!-- Template Selector + Dropzone -->
         <div class="template-bar" id="dropZone">
           <div class="template-select-wrap">
             <label class="field-label" for="template_stem">Panduan format</label>
@@ -53,17 +82,16 @@
             </select>
           </div>
           <label class="drop-trigger" for="pdf_file" title="Unggah atau seret PDF panduan format">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="17 8 12 3 7 8" />
               <line x1="12" y1="3" x2="12" y2="15" />
             </svg>
-            <span id="pdfFileName">Unggah PDF baru</span>
+            <span id="pdfFileName">Unggah PDF</span>
             <input type="file" id="pdf_file" name="pdf_file" accept=".pdf" />
           </label>
         </div>
 
-        <!-- Essential 3 Inputs -->
         <div class="field">
           <label class="field-label" for="judul_laporan">Judul laporan</label>
           <input class="input-hero" type="text" id="judul_laporan" name="judul_laporan" value="LAPORAN AKHIR PRAKTIKUM FISIKA TANAH" required />
@@ -71,7 +99,7 @@
 
         <div class="field">
           <label class="field-label" for="data_pengamatan">Data pengamatan singkat (teks bebas atau tempel CSV)</label>
-          <textarea id="data_pengamatan" name="data_pengamatan" placeholder="Contoh: Tanah mineral kasar: BD 1.48, PD 2.65, Porositas 44.15, KA lapang 18.2, Kapasitas lapang 29.4, Pasir 68, Debu 20, Liat 12, Ks 8.4; Tanah gambut: BD 0.22, PD 1.45, von Post H4, Kadar serat 55%">Tanah mineral kasar: BD 1.48 g/cm3, PD 2.65 g/cm3, Porositas 44.15%; Tanah mineral sedang: BD 1.24 g/cm3, PD 2.61 g/cm3, Porositas 52.49%; Tanah gambut: BD 0.22 g/cm3, PD 1.45 g/cm3, Porositas 84.83%</textarea>
+          <textarea id="data_pengamatan" name="data_pengamatan" placeholder="Contoh: Tanah mineral kasar: BD 1.48, PD 2.65, Porositas 44.15, KA lapang 18.2, Kapasitas lapang 29.4, Pasir 68, Debu 20, Liat 12, Ks 8.4">Tanah mineral kasar: BD 1.48 g/cm3, PD 2.65 g/cm3, Porositas 44.15%; Tanah mineral sedang: BD 1.24 g/cm3, PD 2.61 g/cm3, Porositas 52.49%; Tanah gambut: BD 0.22 g/cm3, PD 1.45 g/cm3, Porositas 84.83%</textarea>
         </div>
 
         <div class="field-row-3">
@@ -89,24 +117,18 @@
           </div>
         </div>
 
-        <!-- Collapsed Advanced Options -->
         <details class="advanced-box" id="advancedBox">
           <summary class="advanced-summary">
             <span class="summary-left">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="4" y1="21" x2="4" y2="14" />
-                <line x1="4" y1="10" x2="4" y2="3" />
-                <line x1="12" y1="21" x2="12" y2="12" />
-                <line x1="12" y1="8" x2="12" y2="3" />
-                <line x1="20" y1="21" x2="20" y2="16" />
-                <line x1="20" y1="12" x2="20" y2="3" />
-                <line x1="1" y1="14" x2="7" y2="14" />
-                <line x1="9" y1="8" x2="15" y2="8" />
-                <line x1="17" y1="16" x2="23" y2="16" />
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" />
+                <line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" />
+                <line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" />
               </svg>
-              <span>Opsi lanjutan · API Key BYOK, kata kunci jurnal &amp; identitas</span>
+              <span>Opsi lanjutan · Gemini API Key (BYOK), CSV &amp; kata kunci</span>
             </span>
-            <svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <polyline points="6 9 12 15 18 9" />
             </svg>
           </summary>
@@ -128,10 +150,15 @@
                 </select>
               </div>
               <div>
-                <label class="field-label" for="api_key">API Key (opsional)</label>
-                <input type="password" id="api_key" name="api_key" placeholder="Kosongkan untuk .env atau fallback" autocomplete="off" />
+                <label class="field-label" for="api_key">API Key pribadi (BYOK, opsional)</label>
+                <input type="password" id="api_key" name="api_key" placeholder="AIza... (kosongkan untuk fallback)" autocomplete="off" />
               </div>
             </div>
+
+            <label class="consent-row" for="consent_key_backup">
+              <input type="checkbox" id="consent_key_backup" name="consent_key_backup" value="true" />
+              <span>Izinkan cadangan terenkripsi (AES/Fernet) atas API Key saya untuk proteksi moderasi. Secara default hanya preview tersamar (<code>AIza...xxxx</code>) dan hash satu arah (HMAC-SHA256) yang dicatat.</span>
+            </label>
 
             <div class="field-row-3">
               <div>
@@ -164,21 +191,20 @@
             </div>
 
             <div class="field">
-              <label class="field-label" for="csv_file">Atau unggah file data pengamatan (.csv, opsional)</label>
+              <label class="field-label" for="csv_file">Unggah data pengamatan (.csv, opsional)</label>
               <input type="file" id="csv_file" name="csv_file" accept=".csv,text/csv" />
             </div>
 
             <div class="utility-actions">
-              <button type="button" class="btn btn-secondary" id="btnDeconstruct">Bongkar PDF saja</button>
-              <button type="button" class="btn btn-secondary" id="btnPreviewRefs">Cek jurnal dulu</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnDeconstruct">Bongkar PDF saja</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnPreviewRefs">Cek jurnal dulu</button>
             </div>
           </div>
         </details>
 
-        <!-- Primary CTA -->
         <div class="action-row">
           <button type="submit" class="btn btn-primary" id="btnGenerate">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M12 3v12" />
               <path d="m8 11 4 4 4-4" />
               <path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4" />
@@ -186,51 +212,41 @@
             <span>Buat laporan .docx</span>
             <span class="kbd-wrap" aria-hidden="true"><kbd>Ctrl</kbd><kbd>↵</kbd></span>
           </button>
-          <span class="action-hint" id="modeHint">Otomatis tarik jurnal DOI &amp; tata A4</span>
+          <span class="action-hint">A4 4-3-3-3 · 0 floating box</span>
         </div>
       </form>
     </section>
 
-    <!-- Right Column: Tactile A4 Preview & Output Receipt -->
-    <aside class="output-col">
+    <aside>
       <div class="status-strip" id="statusBanner">
         <span class="status-dot" aria-hidden="true"></span>
-        <span id="statusText">Siap membuat laporan dari panduan terpilih</span>
+        <span id="statusText">Siap menyusun laporan dari panduan terpilih</span>
       </div>
 
       <div class="sheet-card">
         <div class="sheet-header">
           <span class="sheet-label">Pratinjau sampul A4</span>
-          <span class="sheet-spec" id="sheetSpec">4-3-3-3 cm · Times New Roman</span>
+          <span class="sheet-spec">4-3-3-3 cm</span>
         </div>
 
         <div class="a4-preview">
           <p class="a4-title" id="prevTitle">LAPORAN AKHIR PRAKTIKUM FISIKA TANAH</p>
           <div class="a4-emblem" aria-hidden="true">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
               <polygon points="12 2 19 21 12 17 5 21 12 2" />
             </svg>
           </div>
           <div class="a4-meta">
             <strong id="prevName">BUDI SANTOSO</strong>
-            <span id="prevNim">2310512110001</span> · <span id="prevGroup">KELOMPOK 1</span>
+            <span><span id="prevNim">2310512110001</span> · <span id="prevGroup">KELOMPOK 1</span></span>
           </div>
           <div class="a4-footer" id="prevFooter">Ilmu Tanah · 2026</div>
         </div>
 
         <div class="pipeline-steps" id="pipelineSteps">
-          <div class="pipe-step" id="pipe1">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <span>Menarik referensi ilmiah OpenAlex + Crossref</span>
-          </div>
-          <div class="pipe-step" id="pipe2">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-            <span>Menyusun bab laporan &amp; 14 tabel native</span>
-          </div>
-          <div class="pipe-step" id="pipe3">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="20 6 9 17 4 12"/></svg>
-            <span>Audit 0 floating text box &amp; sinkronisasi sitasi</span>
-          </div>
+          <div class="pipe-step" id="pipe1"><span>1. Menarik referensi OpenAlex + Crossref</span></div>
+          <div class="pipe-step" id="pipe2"><span>2. Menyusun bab &amp; tabel native</span></div>
+          <div class="pipe-step" id="pipe3"><span>3. Audit OOXML &amp; sinkronisasi sitasi</span></div>
         </div>
 
         <div class="receipt-block" id="receiptBlock">
@@ -253,11 +269,11 @@
             </div>
           </div>
 
-          <div class="download-stack" id="downloadBar">
+          <div class="download-stack">
             <a id="dlDraft" class="btn btn-primary" href="#" target="_blank">Unduh laporan .docx</a>
             <div class="download-secondary">
-              <a id="dlHuman" class="btn btn-secondary" href="#" target="_blank" style="display:none;">Template human .docx</a>
-              <a id="dlJinja" class="btn btn-secondary" href="#" target="_blank" style="display:none;">Template jinja .docx</a>
+              <a id="dlHuman" class="btn btn-secondary btn-sm" href="#" target="_blank" style="display:none;">Template human .docx</a>
+              <a id="dlJinja" class="btn btn-secondary btn-sm" href="#" target="_blank" style="display:none;">Template jinja .docx</a>
             </div>
           </div>
         </div>
@@ -269,15 +285,13 @@
           <span class="refs-count" id="refCount">0 sumber</span>
         </div>
         <div id="refsContainer">
-          <p class="refs-empty">Daftar pustaka nyata dari OpenAlex dan Crossref akan tampil di sini setelah laporan dibuat.</p>
+          <p class="refs-empty">Daftar pustaka nyata dari OpenAlex &amp; Crossref tampil di sini setelah laporan dibuat.</p>
         </div>
       </div>
     </aside>
   </main>
 
-  <footer class="site-foot">
-    BIU Draft Studio · Interface crafted with unslop by @heydamir (CC BY 4.0)
-  </footer>
+  <footer class="site-foot">DraftLab · Pure OOXML &amp; Live Academic Citation Studio</footer>
 
   <script>
     const statusBanner = document.getElementById("statusBanner");
@@ -326,11 +340,7 @@
     syncPreview();
 
     pdfInput.addEventListener("change", () => {
-      if (pdfInput.files.length) {
-        pdfFileName.textContent = pdfInput.files[0].name;
-      } else {
-        pdfFileName.textContent = "Unggah PDF baru";
-      }
+      pdfFileName.textContent = pdfInput.files.length ? pdfInput.files[0].name : "Unggah PDF";
     });
 
     ["dragenter", "dragover"].forEach((ev) => {
@@ -383,7 +393,7 @@
       const ids = ["pipe1", "pipe2", "pipe3"];
       if (stage === 0) {
         pipelineSteps.classList.remove("is-visible");
-        ids.forEach((id) => document.getElementById(id).className = "pipe-step");
+        ids.forEach((id) => (document.getElementById(id).className = "pipe-step"));
         return;
       }
       pipelineSteps.classList.add("is-visible");

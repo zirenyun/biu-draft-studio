@@ -1,1 +1,1 @@
-"""FastAPI local Web Studio for biu-draft-studio."""
+"""FastAPI local Web Studio for DraftLab."""

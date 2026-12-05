@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DraftLab Admin — Moderasi &amp; Kontrol Trafik</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+      </svg>
+      <span class="brand-name">DraftLab Admin</span>
+    </a>
+    <div class="topbar-right">
+      <a class="nav-link" href="/">Kembali ke Studio</a>
+    </div>
+  </header>
+
+  <main class="workspace-single">
+    <div class="hero-head">
+      <h1 class="hero-title">Moderasi &amp; Kontrol Trafik</h1>
+      <p class="hero-sub">Pantau aktivitas request, rate limit, toggle fallback/server key, dan blokir IP atau fingerprint API key.</p>
+    </div>
+
+    {% if not admin_configured %}
+    <div class="status-strip is-warn">
+      <span class="status-dot"></span>
+      <span><code>ADMIN_SECRET</code> belum diset di environment server (Railway Variables). Tambahkan variabel tersebut untuk mengaktifkan panel ini.</span>
+    </div>
+    {% endif %}
+
+    <div class="panel-card">
+      <div class="field-row-2" style="margin-bottom: 0; align-items: end;">
+        <div>
+          <label class="field-label" for="adminSecret">ADMIN_SECRET</label>
+          <input type="password" id="adminSecret" placeholder="Masukkan ADMIN_SECRET..." autocomplete="off" />
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-primary" id="btnUnlock">Buka &amp; Muat Data</button>
+          <button type="button" class="btn btn-secondary" id="btnRefresh" style="display:none;">Refresh</button>
+        </div>
+      </div>
+      <div id="adminStatus" class="status-strip" style="margin-top: 12px; margin-bottom: 0;">
+        <span class="status-dot"></span>
+        <span id="adminStatusText">Masukkan ADMIN_SECRET untuk melihat log moderasi.</span>
+      </div>
+    </div>
+
+    <div id="adminBody" style="display:none;">
+      <div class="panel-card">
+        <div class="sheet-header">
+          <h2 class="sheet-label">Kill-Switch &amp; Rate Limit</h2>
+          <span class="sheet-spec" id="rateLimitMeta">-</span>
+        </div>
+        <div class="toggle-grid">
+          <label class="toggle-label">
+            <input type="checkbox" id="toggleFallback" />
+            <span>Izinkan Mode Fallback (Sintesis Abstrak Live tanpa key)</span>
+          </label>
+          <label class="toggle-label">
+            <input type="checkbox" id="toggleServerKey" />
+            <span>Izinkan Key Server (.env) bila key user kosong</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="sheet-header">
+          <h2 class="sheet-label">Aturan Blokir / Whitelist Aktif</h2>
+          <span class="sheet-spec" id="rulesCount">0 aturan</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tipe</th>
+                <th>Target</th>
+                <th>Aksi</th>
+                <th>Alasan</th>
+                <th>Kontrol</th>
+              </tr>
+            </thead>
+            <tbody id="rulesTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="sheet-header">
+          <h2 class="sheet-label">Aktivitas Terbaru (Zero Plaintext Default)</h2>
+          <span class="sheet-spec" id="activityCount">0 baris</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>IP</th>
+                <th>Endpoint</th>
+                <th>Provider</th>
+                <th>Key Masked</th>
+                <th>HMAC Hash</th>
+                <th>Req</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="activityTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const secretInput = document.getElementById("adminSecret");
+    const adminBody = document.getElementById("adminBody");
+    const adminStatus = document.getElementById("adminStatus");
+    const adminStatusText = document.getElementById("adminStatusText");
+    const btnRefresh = document.getElementById("btnRefresh");
+
+    const saved = sessionStorage.getItem("draftlab_admin_secret");
+    if (saved) secretInput.value = saved;
+
+    function esc(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function setAdminBanner(msg, kind = "") {
+      adminStatusText.textContent = msg;
+      adminStatus.className = "status-strip" + (kind ? " is-" + kind : "");
+    }
+
+    function headers() {
+      return {
+        "Content-Type": "application/json",
+        "X-Admin-Secret": secretInput.value.trim(),
+      };
+    }
+
+    async function loadOverview() {
+      const sec = secretInput.value.trim();
+      if (!sec) {
+        setAdminBanner("Masukkan ADMIN_SECRET terlebih dahulu.", "warn");
+        return;
+      }
+      sessionStorage.setItem("draftlab_admin_secret", sec);
+      try {
+        const res = await fetch("/admin/api/overview", { headers: { "X-Admin-Secret": sec } });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal memuat data admin");
+
+        adminBody.style.display = "block";
+        btnRefresh.style.display = "inline-flex";
+        document.getElementById("rateLimitMeta").textContent =
+          `Batas: ${data.rate_limit.max_requests} req / ${Math.round(data.rate_limit.window_seconds / 60)} menit`;
+        document.getElementById("toggleFallback").checked = !!data.settings.fallback_enabled;
+        document.getElementById("toggleServerKey").checked = !!data.settings.server_key_enabled;
+
+        renderRules(data.rules || []);
+        renderActivities(data.activities || []);
+        setAdminBanner("Dashboard moderasi aktif.", "ok");
+      } catch (err) {
+        setAdminBanner(err.message, "warn");
+      }
+    }
+
+    function renderRules(rules) {
+      document.getElementById("rulesCount").textContent = `${rules.length} aturan`;
+      const tbody = document.getElementById("rulesTbody");
+      if (!rules.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="mono">Belum ada IP atau fingerprint yang diblokir.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rules.map((r) => `
+        <tr>
+          <td class="mono">${esc(r.target_type)}</td>
+          <td class="mono">${esc(r.target_value)}</td>
+          <td><span class="badge ${r.action === "block" ? "danger" : "ok"}">${esc(r.action)}</span></td>
+          <td>${esc(r.reason || "-")}</td>
+          <td><button class="btn btn-secondary btn-sm" onclick="setRule('${esc(r.target_type)}','${esc(r.target_value)}','unblock')">Unblock</button></td>
+        </tr>
+      `).join("");
+    }
+
+    function renderActivities(items) {
+      document.getElementById("activityCount").textContent = `${items.length} baris`;
+      const tbody = document.getElementById("activityTbody");
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="mono">Belum ada aktivitas terekam.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = items.map((a) => {
+        const dt = new Date(a.created_at * 1000).toLocaleString("id-ID");
+        const badgeCls = a.status === "success" ? "ok" : (a.status === "blocked" ? "danger" : "warn");
+        const blockIpBtn = `<button class="btn btn-danger btn-sm" onclick="setRule('ip','${esc(a.ip_address)}','block','Manual block IP')">Block IP</button>`;
+        const blockKeyBtn = a.key_fingerprint
+          ? `<button class="btn btn-danger btn-sm" onclick="setRule('fingerprint','${esc(a.key_fingerprint)}','block','Manual block API key')">Block Key</button>`
+          : "";
+        const decBtn = a.can_decrypt
+          ? `<button class="btn btn-secondary btn-sm" onclick="decryptKey(${a.id})">Decrypt</button>`
+          : "";
+        return `
+          <tr>
+            <td class="mono">${esc(dt)}</td>
+            <td class="mono">${esc(a.ip_address)}</td>
+            <td class="mono">${esc(a.endpoint)}</td>
+            <td>${esc(a.provider)}</td>
+            <td class="mono">${esc(a.key_masked)}</td>
+            <td class="mono" title="${esc(a.key_fingerprint)}">${esc(a.key_fingerprint_short)}</td>
+            <td class="mono">${a.request_count}</td>
+            <td><span class="badge ${badgeCls}">${esc(a.status)}</span></td>
+            <td style="display:flex; gap:5px; flex-wrap:wrap;">${blockIpBtn}${blockKeyBtn}${decBtn}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function setRule(target_type, target_value, action, reason = "") {
+      try {
+        const res = await fetch("/admin/api/rules", {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ target_type, target_value, action, reason }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal mengubah aturan");
+        await loadOverview();
+      } catch (err) {
+        setAdminBanner(err.message, "warn");
+      }
+    }
+
+    async function decryptKey(log_id) {
+      try {
+        const res = await fetch("/admin/api/decrypt-key", {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ log_id }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal mendekripsi key");
+        setAdminBanner(`Key (consent opt-in #${data.id}): ${data.decrypted_key}`, "ok");
+      } catch (err) {
+        setAdminBanner(err.message, "warn");
+      }
+    }
+
+    async function saveSettings() {
+      try {
+        const res = await fetch("/admin/api/settings", {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({
+            fallback_enabled: document.getElementById("toggleFallback").checked,
+            server_key_enabled: document.getElementById("toggleServerKey").checked,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal memperbarui pengaturan");
+        setAdminBanner(`Pengaturan diperbarui (fallback=${data.settings.fallback_enabled}, server_key=${data.settings.server_key_enabled}).`, "ok");
+      } catch (err) {
+        setAdminBanner(err.message, "warn");
+      }
+    }
+
+    document.getElementById("btnUnlock").addEventListener("click", loadOverview);
+    btnRefresh.addEventListener("click", loadOverview);
+    document.getElementById("toggleFallback").addEventListener("change", saveSettings);
+    document.getElementById("toggleServerKey").addEventListener("change", saveSettings);
+
+    if (saved) loadOverview();
+  </script>
+</body>
+</html>

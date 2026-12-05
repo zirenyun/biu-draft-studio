@@ -15,8 +15,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY --chown=user:user . .
 
-RUN mkdir -p /app/samples /app/assets /app/templates_out /app/outputs && \
-    chown -R user:user /app/samples /app/assets /app/templates_out /app/outputs
+RUN mkdir -p /app/samples /app/assets /app/templates_out /app/outputs /app/data && \
+    chown -R user:user /app/samples /app/assets /app/templates_out /app/outputs /app/data
 
 USER user
 

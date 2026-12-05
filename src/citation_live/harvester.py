@@ -80,14 +80,14 @@ def _parse_author_name(display_name: str) -> Author:
 def verify_doi_crossref(
     client: httpx.Client,
     doi: str,
-    mailto: str = "research@biu-draft-studio.local",
+    mailto: str = "research@draftlab.local",
 ) -> dict | None:
     """Verify DOI resolution and extract authoritative bibliographic metadata from Crossref API."""
     clean_doi = _normalize_doi(doi)
     if not clean_doi:
         return None
     url = f"{CROSSREF_WORKS_URL}/{quote(clean_doi, safe='')}"
-    headers = {"User-Agent": f"biu-draft-studio/1.0 (mailto:{mailto})"}
+    headers = {"User-Agent": f"draftlab/1.2 (mailto:{mailto})"}
     try:
         resp = client.get(url, headers=headers, timeout=15.0)
         if resp.status_code != 200:
@@ -141,7 +141,7 @@ def _query_openalex(
         "per-page": str(per_page),
         "mailto": mailto,
     }
-    headers = {"User-Agent": f"biu-draft-studio/1.0 (mailto:{mailto})"}
+    headers = {"User-Agent": f"draftlab/1.2 (mailto:{mailto})"}
     try:
         resp = client.get(OPENALEX_WORKS_URL, params=params, headers=headers, timeout=20.0)
         if resp.status_code != 200:
@@ -161,7 +161,7 @@ def harvest_references(
     client: httpx.Client | None = None,
 ) -> list[AcademicReference]:
     """Search OpenAlex and verify DOIs via Crossref within the max_age_years publication window."""
-    effective_mailto = mailto or os.getenv("OPENALEX_MAILTO", "research@biu-draft-studio.local")
+    effective_mailto = mailto or os.getenv("OPENALEX_MAILTO", "research@draftlab.local")
     ref_year = reference_year or datetime.now().year
     min_year = ref_year - max_age_years
 

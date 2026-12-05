@@ -7,6 +7,8 @@ __pycache__/
 *.py[cod]
 *$py.class
 .env
+data/*.db
+data/*.db-*
 
 # Generated draft outputs (kept ephemeral / cleaned after 2 hours)
 outputs/*.docx

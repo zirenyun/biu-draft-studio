@@ -1,1 +1,1 @@
-"""BIU Draft Studio core package."""
+"""DraftLab core package."""

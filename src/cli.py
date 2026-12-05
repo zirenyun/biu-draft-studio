@@ -1,4 +1,4 @@
-"""Rich CLI for biu-draft-studio: deconstruct, harvest, draft, verify, serve."""
+"""Rich CLI for DraftLab: deconstruct, harvest, draft, verify, serve."""
 
 from __future__ import annotations
 
@@ -131,7 +131,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="biu", description="BIU Draft Studio CLI")
+    parser = argparse.ArgumentParser(prog="draftlab", description="DraftLab CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_dec = sub.add_parser("deconstruct", help="Bongkar PDF panduan menjadi template HUMAN & JINJA")

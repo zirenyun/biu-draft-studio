@@ -20,7 +20,8 @@ def test_web_health_and_homepage():
 
     r_home = client.get("/")
     assert r_home.status_code == 200
-    assert "BIU Draft Studio" in r_home.text
+    assert "DraftLab" in r_home.text
+    assert "biu" not in r_home.text.lower()
 
 
 def test_web_deconstruct_harvest_and_generate_flow(monkeypatch):

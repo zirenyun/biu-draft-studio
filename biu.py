@@ -1,4 +1,4 @@
-"""Entrypoint for BIU Draft Studio CLI & Web UI."""
+"""Entrypoint for DraftLab CLI & Web UI."""
 
 from __future__ import annotations
 

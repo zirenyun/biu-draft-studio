@@ -1,5 +1,5 @@
 ---
-title: BIU Draft Studio
+title: DraftLab
 emoji: 📄
 colorFrom: green
 colorTo: gray
@@ -8,7 +8,7 @@ app_port: 7860
 pinned: false
 ---
 
-# BIU Draft Studio
+# DraftLab
 
 Local-first & cloud-ready academic template deconstructor, live literature harvester (OpenAlex + Crossref), and BYOK `.docx` report auto-drafter.
 
@@ -35,7 +35,7 @@ Local-first & cloud-ready academic template deconstructor, live literature harve
 
 ```powershell
 # Jalankan Web Studio lokal (http://127.0.0.1:8080)
-D:\tools\biu\.venv\Scripts\python.exe D:\tools\biu\biu.py serve
+.\.venv\Scripts\python.exe .\biu.py serve
 
 # Atau jalankan + buka Cloudflare Quick Tunnel untuk uji coba teman jarak jauh
 .\start_share_local.ps1 -Passcode "tester123"
@@ -82,8 +82,8 @@ Tanah gambut,0.22,1.45,210.5,265.0,,,,12.5,H4,55
 ## CLI & Verifikasi
 
 ```powershell
-D:\tools\biu\.venv\Scripts\python.exe D:\tools\biu\biu.py deconstruct "D:\tools\biu\samples\FORMAT LAPORAN AKHIR FISTAN.pdf" --stem FORMAT_FISTAN
-D:\tools\biu\.venv\Scripts\python.exe D:\tools\biu\biu.py harvest "soil bulk density, particle density, soil porosity"
-D:\tools\biu\.venv\Scripts\python.exe D:\tools\biu\biu.py verify "D:\tools\biu\outputs\BENCHMARK_FISTAN_DRAFT.docx"
-D:\tools\biu\.venv\Scripts\pytest.exe -v
+.\.venv\Scripts\python.exe .\biu.py deconstruct ".\samples\FORMAT LAPORAN AKHIR FISTAN.pdf" --stem FORMAT_FISTAN
+.\.venv\Scripts\python.exe .\biu.py harvest "soil bulk density, particle density, soil porosity"
+.\.venv\Scripts\python.exe .\biu.py verify ".\outputs\BENCHMARK_FISTAN_DRAFT.docx"
+.\.venv\Scripts\pytest.exe -v
 ```

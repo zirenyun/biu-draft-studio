@@ -1,4 +1,4 @@
-"""FastAPI web application for PDF deconstruction, live citation preview, and .docx drafting."""
+"""FastAPI web application for DraftLab: pure template deconstruction, live citations, .docx drafting & moderation."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -20,23 +20,32 @@ from src.citation_live.formatter import assign_in_text_keys, format_bibliography
 from src.citation_live.harvester import harvest_references
 from src.deconstructor.slot_synthesizer import deconstruct_pdf_to_templates
 from src.drafter.synthesizer import DraftRequest, synthesize_draft
+from src.web.moderation import (
+    ModerationStore,
+    fingerprint_api_key,
+    get_hmac_secret,
+    mask_api_key,
+)
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 SAMPLES_DIR = BASE_DIR / "samples"
 ASSETS_DIR = BASE_DIR / "assets"
 TEMPLATES_OUT_DIR = BASE_DIR / "templates_out"
 OUTPUTS_DIR = BASE_DIR / "outputs"
+DATA_DIR = BASE_DIR / "data"
 
-for _d in (SAMPLES_DIR, ASSETS_DIR, TEMPLATES_OUT_DIR, OUTPUTS_DIR):
+for _d in (SAMPLES_DIR, ASSETS_DIR, TEMPLATES_OUT_DIR, OUTPUTS_DIR, DATA_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
 WEB_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
 
-app = FastAPI(title="BIU Draft Studio", version="1.1.0")
+app = FastAPI(title="DraftLab", version="1.2.0")
 app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
 
 DEFAULT_OUTPUT_MAX_AGE_SECONDS = 7200  # 2 hours
+MODERATION_DB = DATA_DIR / "moderation.db"
+moderation_store = ModerationStore(MODERATION_DB)
 
 
 class HarvestPreviewRequest(BaseModel):
@@ -45,8 +54,49 @@ class HarvestPreviewRequest(BaseModel):
     max_age_years: int = 10
 
 
+class AdminRuleRequest(BaseModel):
+    target_type: str
+    target_value: str
+    action: str
+    reason: str = ""
+
+
+class AdminSettingsRequest(BaseModel):
+    fallback_enabled: Optional[bool] = None
+    server_key_enabled: Optional[bool] = None
+
+
+class AdminDecryptRequest(BaseModel):
+    log_id: int
+
+
 def get_app_passcode() -> str:
     return os.getenv("APP_PASSCODE", "").strip()
+
+
+def get_admin_secret() -> str:
+    return os.getenv("ADMIN_SECRET", "").strip()
+
+
+def get_rate_limit_config() -> tuple[int, int]:
+    try:
+        max_req = int(os.getenv("RATE_LIMIT_MAX", "10"))
+    except ValueError:
+        max_req = 10
+    try:
+        win_sec = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "600"))
+    except ValueError:
+        win_sec = 600
+    return max_req, win_sec
+
+
+def get_client_ip(request: Request) -> str:
+    fwd = request.headers.get("X-Forwarded-For", "").strip()
+    if fwd:
+        return fwd.split(",")[0].strip()
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
 
 
 def verify_passcode(
@@ -69,8 +119,70 @@ def verify_passcode(
         )
 
 
+def verify_admin(request: Request) -> str:
+    expected = get_admin_secret()
+    if not expected:
+        raise HTTPException(
+            status_code=503,
+            detail="ADMIN_SECRET belum dikonfigurasi pada environment server.",
+        )
+    provided = request.headers.get("X-Admin-Secret", "").strip()
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(status_code=401, detail="ADMIN_SECRET tidak valid.")
+    return expected
+
+
+def enforce_moderation(
+    request: Request,
+    endpoint: str,
+    raw_api_key: str = "",
+    provider: str = "",
+) -> tuple[str, str, str]:
+    """Enforce blocklist and rate limit before running heavy endpoints."""
+    ip = get_client_ip(request)
+    hmac_sec = get_hmac_secret()
+    key_masked = mask_api_key(raw_api_key)
+    key_fp = fingerprint_api_key(raw_api_key, hmac_sec)
+
+    blocked, reason = moderation_store.is_blocked(ip, key_fp)
+    if blocked:
+        moderation_store.record_activity(
+            ip_address=ip,
+            endpoint=endpoint,
+            status="blocked",
+            provider=provider,
+            raw_api_key=raw_api_key,
+            hmac_secret=hmac_sec,
+            note=reason,
+        )
+        raise HTTPException(status_code=403, detail=f"Akses diblokir oleh moderasi: {reason}")
+
+    max_req, win_sec = get_rate_limit_config()
+    allowed, current_cnt = moderation_store.check_rate_limit(
+        ip=ip,
+        key_fingerprint=key_fp,
+        max_requests=max_req,
+        window_seconds=win_sec,
+    )
+    if not allowed:
+        moderation_store.record_activity(
+            ip_address=ip,
+            endpoint=endpoint,
+            status="rate_limited",
+            provider=provider,
+            raw_api_key=raw_api_key,
+            hmac_secret=hmac_sec,
+            note=f"Melebihi batas {max_req} permintaan/{win_sec}s (tercatat {current_cnt})",
+        )
+        raise HTTPException(
+            status_code=429,
+            detail=f"Batas laju tercapai ({max_req} permintaan per {win_sec // 60} menit). Silakan coba lagi nanti.",
+        )
+    return ip, key_masked, key_fp
+
+
 def resolve_host_port(host: str | None = None, port: int | None = None) -> tuple[str, int]:
-    """Resolve bind host and port for local dev, Hugging Face Spaces (7860), and Railway ($PORT)."""
+    """Resolve bind host and port for local dev, Docker (7860), and Railway ($PORT)."""
     env_port = os.getenv("PORT", "").strip()
     is_space = bool(os.getenv("SPACE_ID", "").strip())
     is_railway = bool(os.getenv("RAILWAY_ENVIRONMENT", "").strip() or os.getenv("RAILWAY_PROJECT_ID", "").strip())
@@ -164,8 +276,9 @@ def index(request: Request):
 def health():
     return {
         "status": "ok",
-        "app": "biu-draft-studio",
+        "app": "draftlab",
         "passcode_enabled": bool(get_app_passcode()),
+        "admin_enabled": bool(get_admin_secret()),
         "base_dir": str(BASE_DIR),
     }
 
@@ -183,7 +296,11 @@ async def api_deconstruct(
     passcode: str = Form(default=""),
 ):
     verify_passcode(request, form_passcode=passcode)
+    ip, _, _ = enforce_moderation(request, endpoint="/api/deconstruct")
+    hmac_sec = get_hmac_secret()
+
     if not pdf_file.filename or not pdf_file.filename.lower().endswith(".pdf"):
+        moderation_store.record_activity(ip_address=ip, endpoint="/api/deconstruct", status="error", hmac_secret=hmac_sec, note="Format non-PDF")
         raise HTTPException(status_code=400, detail="File harus berformat .pdf")
 
     safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(pdf_file.filename).name)
@@ -196,6 +313,13 @@ async def api_deconstruct(
         out_dir=TEMPLATES_OUT_DIR,
         assets_dir=ASSETS_DIR,
         stem_override=stem.strip() if stem else None,
+    )
+    moderation_store.record_activity(
+        ip_address=ip,
+        endpoint="/api/deconstruct",
+        status="success",
+        hmac_secret=hmac_sec,
+        note=f"stem={result.profile.slug}",
     )
     human_name = Path(result.human_docx_path).name
     jinja_name = Path(result.jinja_docx_path).name
@@ -218,7 +342,11 @@ async def api_deconstruct(
 @app.post("/api/harvest-preview")
 def api_harvest_preview(request: Request, payload: HarvestPreviewRequest):
     verify_passcode(request)
+    ip, _, _ = enforce_moderation(request, endpoint="/api/harvest-preview")
+    hmac_sec = get_hmac_secret()
+
     if not payload.query.strip():
+        moderation_store.record_activity(ip_address=ip, endpoint="/api/harvest-preview", status="error", hmac_secret=hmac_sec, note="Empty query")
         raise HTTPException(status_code=400, detail="Kata kunci riset wajib diisi.")
     refs = harvest_references(
         query=payload.query.strip(),
@@ -227,6 +355,13 @@ def api_harvest_preview(request: Request, payload: HarvestPreviewRequest):
         max_age_years=payload.max_age_years,
     )
     refs = assign_in_text_keys(refs)
+    moderation_store.record_activity(
+        ip_address=ip,
+        endpoint="/api/harvest-preview",
+        status="success",
+        hmac_secret=hmac_sec,
+        note=f"refs={len(refs)}",
+    )
     return {
         "count": len(refs),
         "references": [
@@ -237,6 +372,17 @@ def api_harvest_preview(request: Request, payload: HarvestPreviewRequest):
             for r in refs
         ],
     }
+
+
+def _has_server_env_key(provider: str) -> bool:
+    p = (provider or "gemini").strip().lower()
+    if p == "gemini":
+        return bool(os.getenv("GEMINI_API_KEY", "").strip())
+    if p == "openai":
+        return bool(os.getenv("OPENAI_API_KEY", "").strip())
+    if p == "groq":
+        return bool(os.getenv("GROQ_API_KEY", "").strip())
+    return False
 
 
 @app.post("/api/generate")
@@ -266,9 +412,45 @@ async def api_generate(
     api_key: str = Form(default=""),
     llm_model: str = Form(default=""),
     base_url: str = Form(default=""),
+    consent_key_backup: bool = Form(default=False),
 ):
     verify_passcode(request, form_passcode=passcode)
     cleanup_old_outputs(OUTPUTS_DIR)
+
+    raw_key = (api_key or "").strip()
+    hmac_sec = get_hmac_secret()
+    admin_sec = get_admin_secret()
+    ip, _, _ = enforce_moderation(
+        request,
+        endpoint="/api/generate",
+        raw_api_key=raw_key,
+        provider=llm_provider,
+    )
+
+    # Apply Admin kill-switches when no personal BYOK key is supplied
+    settings = moderation_store.get_settings()
+    eff_provider = (llm_provider or "gemini").strip().lower()
+    if not raw_key:
+        if not settings["server_key_enabled"] and eff_provider != "fallback":
+            eff_provider = "fallback"
+        if eff_provider == "fallback" or not _has_server_env_key(eff_provider):
+            if not settings["fallback_enabled"]:
+                moderation_store.record_activity(
+                    ip_address=ip,
+                    endpoint="/api/generate",
+                    status="disabled",
+                    provider=eff_provider,
+                    raw_api_key=raw_key,
+                    hmac_secret=hmac_sec,
+                    admin_secret=admin_sec,
+                    consent_granted=consent_key_backup,
+                    note="Fallback/server mode dinonaktifkan oleh admin",
+                )
+                raise HTTPException(
+                    status_code=503,
+                    detail="Mode fallback sementara dinonaktifkan untuk menghemat beban server. Silakan tempel Gemini API Key pribadi (BYOK).",
+                )
+            eff_provider = "fallback"
 
     chosen_jinja_path: Path | None = None
     human_url = ""
@@ -336,14 +518,40 @@ async def api_generate(
         min_tinjauan_pages=min_tinjauan_pages,
         min_sources=min_sources,
         max_age_years=max_age_years,
-        llm_provider=llm_provider,
-        api_key=api_key,
+        llm_provider=eff_provider,
+        api_key=raw_key,
         llm_model=llm_model,
         base_url=base_url,
     )
-    res = synthesize_draft(req, outputs_dir=OUTPUTS_DIR)
-    out_filename = Path(res.output_docx_path).name
+    try:
+        res = synthesize_draft(req, outputs_dir=OUTPUTS_DIR)
+    except Exception as exc:
+        moderation_store.record_activity(
+            ip_address=ip,
+            endpoint="/api/generate",
+            status="error",
+            provider=eff_provider,
+            raw_api_key=raw_key,
+            hmac_secret=hmac_sec,
+            admin_secret=admin_sec,
+            consent_granted=consent_key_backup,
+            note=f"Error: {type(exc).__name__}",
+        )
+        raise
 
+    moderation_store.record_activity(
+        ip_address=ip,
+        endpoint="/api/generate",
+        status="success",
+        provider=res.mode_used,
+        raw_api_key=raw_key,
+        hmac_secret=hmac_sec,
+        admin_secret=admin_sec,
+        consent_granted=consent_key_backup,
+        note=f"refs={len(res.references)}, words={res.word_counts.get('total_prose', 0)}",
+    )
+
+    out_filename = Path(res.output_docx_path).name
     return {
         "download_url": f"/api/download/outputs/{out_filename}",
         "output_filename": out_filename,
@@ -386,6 +594,69 @@ def api_download(
         filename=safe_file,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     )
+
+
+# --- Admin Moderation Dashboard & API (/admin) ---
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="admin.html",
+        context={
+            "admin_configured": bool(get_admin_secret()),
+        },
+    )
+
+
+@app.get("/admin/api/overview")
+def admin_overview(request: Request):
+    verify_admin(request)
+    max_req, win_sec = get_rate_limit_config()
+    return {
+        "activities": moderation_store.list_recent_activity(limit=80),
+        "rules": moderation_store.list_rules(),
+        "settings": moderation_store.get_settings(),
+        "rate_limit": {"max_requests": max_req, "window_seconds": win_sec},
+    }
+
+
+@app.post("/admin/api/rules")
+def admin_set_rule(request: Request, payload: AdminRuleRequest):
+    verify_admin(request)
+    try:
+        moderation_store.set_rule(
+            target_type=payload.target_type,
+            target_value=payload.target_value,
+            action=payload.action,
+            reason=payload.reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"rules": moderation_store.list_rules()}
+
+
+@app.post("/admin/api/settings")
+def admin_update_settings(request: Request, payload: AdminSettingsRequest):
+    verify_admin(request)
+    updated = moderation_store.update_settings(
+        fallback_enabled=payload.fallback_enabled,
+        server_key_enabled=payload.server_key_enabled,
+    )
+    return {"settings": updated}
+
+
+@app.post("/admin/api/decrypt-key")
+def admin_decrypt_key(request: Request, payload: AdminDecryptRequest):
+    admin_sec = verify_admin(request)
+    try:
+        data = moderation_store.decrypt_consented_log(payload.log_id, admin_sec)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return JSONResponse(content=data, headers={"Cache-Control": "no-store"})
 
 
 def run_server(host: str | None = None, port: int | None = None) -> None:
