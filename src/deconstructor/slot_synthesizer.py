@@ -302,24 +302,24 @@ def _add_fistan_body(doc: Document, profile: DocumentProfile, mode: str) -> None
     _add_styled_p(doc, "BAHAN DAN METODE", "ChapterHeading")
     _add_styled_p(doc, "Bahan dan Alat", "SubHeading")
     _add_styled_p(doc, "Bahan", "SubSubHeading")
+    _add_styled_p(doc, "Bahan yang digunakan pada praktikum ini adalah sebagai berikut:", "BodyIndent")
     if mode == "jinja":
-        _add_styled_p(doc, "{%p for item in bahan_list %}", "BodyPlain")
-        _add_styled_p(doc, "{{ loop.index }}. {{ item }}", "BodyPlain")
-        _add_styled_p(doc, "{%p endfor %}", "BodyPlain")
+        _add_styled_p(doc, "{%p for item in bahan_list %}", "BodyList")
+        _add_styled_p(doc, "{{ loop.index }}.\t{{ item }}", "BodyList")
+        _add_styled_p(doc, "{%p endfor %}", "BodyList")
     else:
-        _add_styled_p(doc, "Bahan yang digunakan pada praktikum ini adalah sebagai berikut:", "BodyIndent")
         for i, b in enumerate(profile.bahan_items, start=1):
-            _add_styled_p(doc, f"{i}. {b}", "BodyPlain")
+            _add_styled_p(doc, f"{i}.\t{b}", "BodyList")
 
     _add_styled_p(doc, "Alat", "SubSubHeading")
+    _add_styled_p(doc, "Alat yang digunakan pada praktikum ini adalah sebagai berikut:", "BodyIndent")
     if mode == "jinja":
-        _add_styled_p(doc, "{%p for item in alat_list %}", "BodyPlain")
-        _add_styled_p(doc, "{{ loop.index }}. {{ item }}", "BodyPlain")
-        _add_styled_p(doc, "{%p endfor %}", "BodyPlain")
+        _add_styled_p(doc, "{%p for item in alat_list %}", "BodyList")
+        _add_styled_p(doc, "{{ loop.index }}.\t{{ item }}", "BodyList")
+        _add_styled_p(doc, "{%p endfor %}", "BodyList")
     else:
-        _add_styled_p(doc, "Alat yang digunakan pada praktikum ini adalah sebagai berikut:", "BodyIndent")
         for i, a in enumerate(profile.alat_items, start=1):
-            _add_styled_p(doc, f"{i}. {a}", "BodyPlain")
+            _add_styled_p(doc, f"{i}.\t{a}", "BodyList")
 
     _add_styled_p(doc, "Waktu dan Tempat", "SubHeading")
     if mode == "jinja":
@@ -339,13 +339,20 @@ def _add_fistan_body(doc: Document, profile: DocumentProfile, mode: str) -> None
 
     _add_styled_p(doc, "Prosedur Kerja", "SubHeading")
     if mode == "jinja":
-        _add_styled_p(doc, "{%p for proc in prosedur_paragraphs %}", "BodyIndent")
-        _add_styled_p(doc, "{{ proc }}", "BodyIndent")
-        _add_styled_p(doc, "{%p endfor %}", "BodyIndent")
+        _add_styled_p(doc, "{%p for proc in prosedur_sections %}", "BodyPlain")
+        _add_styled_p(doc, "{{r proc.heading_rich }}", "SubSubHeading")
+        _add_styled_p(doc, "{%p if proc.intro %}", "BodyIndent")
+        _add_styled_p(doc, "{{ proc.intro }}", "BodyIndent")
+        _add_styled_p(doc, "{%p endif %}", "BodyIndent")
+        _add_styled_p(doc, "{%p for step in proc.steps %}", "BodyList")
+        _add_styled_p(doc, "{{ loop.index }}.\t{{ step }}", "BodyList")
+        _add_styled_p(doc, "{%p endfor %}", "BodyList")
+        _add_styled_p(doc, "{%p endfor %}", "BodyPlain")
     else:
         for sec_title in profile.prosedur_sections:
-            _add_styled_p(doc, sec_title, "SubSubHeading")
-            _add_styled_p(doc, "1. [LANGKAH PROSEDUR KERJA]", "BodyPlain")
+            p_head = doc.add_paragraph(style="SubSubHeading")
+            add_runs_with_italics(p_head, sec_title, size_pt=12.0, bold=True)
+            _add_styled_p(doc, "1.\t[LANGKAH PROSEDUR KERJA]", "BodyList")
 
     doc.add_page_break()
 

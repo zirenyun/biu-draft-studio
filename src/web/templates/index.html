@@ -187,6 +187,48 @@
           </div>
         </div>
 
+        <details class="advanced-box" id="methodsBox">
+          <summary class="advanced-summary">
+            <span class="summary-left">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+                <rect x="9" y="3" width="6" height="4" rx="1" />
+                <line x1="9" y1="12" x2="15" y2="12" />
+                <line x1="9" y1="16" x2="13" y2="16" />
+              </svg>
+              <span>Bahan, Alat &amp; Prosedur Kerja (Opsional · Input kustom / sesuai PDF)</span>
+            </span>
+            <svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </summary>
+
+          <div class="advanced-inner">
+            <p class="action-hint">Kosongkan untuk memakai format standar 11 modul sesuai PDF panduan. Jika Anda mengisi atau menempel draf Bahan/Alat/Prosedur Kerja sendiri, sistem akan merapikannya ke subjudul tebal/miring dan daftar bernomor gantung secara ketat (baik dengan LLM BYOK maupun tanpa API key).</p>
+
+            <div class="field-row-2">
+              <div>
+                <label class="field-label" for="bahan_custom">Bahan (satu item per baris)</label>
+                <textarea id="bahan_custom" name="bahan_custom" rows="3" placeholder="Kosongkan untuk default, atau tempel daftar bahan..."></textarea>
+              </div>
+              <div>
+                <label class="field-label" for="alat_custom">Alat (satu item per baris)</label>
+                <textarea id="alat_custom" name="alat_custom" rows="3" placeholder="Kosongkan untuk default, atau tempel daftar alat..."></textarea>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="waktu_tempat_custom">Waktu dan Tempat (opsional, 2 baris: lapangan &amp; lab)</label>
+              <textarea id="waktu_tempat_custom" name="waktu_tempat_custom" rows="2" placeholder="Baris 1: Praktikum lapangan dilaksanakan pada...&#10;Baris 2: Praktikum laboratorium dilaksanakan pada..."></textarea>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="prosedur_custom">Prosedur Kerja (tempel teks prosedur atau seluruh blok Bahan &amp; Metode)</label>
+              <textarea id="prosedur_custom" name="prosedur_custom" rows="5" placeholder="Contoh:&#10;Prosedur kerja lapangan&#10;1. Bersihkan permukaan tanah...&#10;2. Masukkan ring sampel...&#10;&#10;Prosedur kerja analisis penetapan kerapatan partikel tanah (particle density)&#10;1. Labu ukur 100 ml yang bersih dan kering ditimbang..."></textarea>
+            </div>
+          </div>
+        </details>
+
         <details class="advanced-box" id="advancedBox">
           <summary class="advanced-summary">
             <span class="summary-left">

@@ -23,6 +23,7 @@ from src.citation_live.formatter import (
 )
 from src.citation_live.harvester import AcademicReference, harvest_references
 from src.deconstructor.grid_builder import FISTAN_TABLE_SCHEMAS
+from .methods_builder import build_methods_context
 from src.deconstructor.slot_synthesizer import VerificationReport, verify_pure_docx
 
 from .llm_client import LLMConfig, generate_text, resolve_llm_config
@@ -110,6 +111,10 @@ class DraftRequest(BaseModel):
     llm_model: str = ""
     base_url: str = ""
     output_filename: str = ""
+    bahan_custom: str = ""
+    alat_custom: str = ""
+    prosedur_custom: str = ""
+    waktu_tempat_custom: str = ""
 
 
 class DraftResult(BaseModel):
@@ -1044,6 +1049,21 @@ def synthesize_draft(request: DraftRequest, outputs_dir: Path) -> DraftResult:
             sections = _synthesize_structured_fallback(request, refs)
     else:
         sections = _synthesize_structured_fallback(request, refs)
+
+    methods_ctx = build_methods_context(
+        bahan_custom=request.bahan_custom,
+        alat_custom=request.alat_custom,
+        prosedur_custom=request.prosedur_custom,
+        waktu_tempat_custom=request.waktu_tempat_custom,
+        lokasi_lapangan=request.lokasi_lapangan,
+        lokasi_lab=request.lokasi_lab,
+        judul_laporan=request.judul_laporan,
+        llm_config=llm_cfg,
+    )
+    if not request.waktu_tempat_custom.strip():
+        methods_ctx["waktu_tempat_lapangan"] = sections["waktu_tempat_lapangan"]
+        methods_ctx["waktu_tempat_lab"] = sections["waktu_tempat_lab"]
+    sections.update(methods_ctx)
 
     prose_texts = (
         sections["latar_belakang_paragraphs"]

@@ -76,6 +76,11 @@ def _cmd_harvest(args: argparse.Namespace) -> int:
 
 def _cmd_draft(args: argparse.Namespace) -> int:
     out_path = Path(args.out) if args.out else None
+    prosedur_custom = ""
+    if getattr(args, "prosedur_file", ""):
+        p_file = Path(args.prosedur_file)
+        if p_file.exists():
+            prosedur_custom = p_file.read_text(encoding="utf-8", errors="ignore")
     req = DraftRequest(
         template_jinja_path=str(args.template),
         judul_laporan=args.title,
@@ -84,6 +89,7 @@ def _cmd_draft(args: argparse.Namespace) -> int:
         kelompok=args.kelompok,
         topik_keywords=args.keywords,
         data_pengamatan=args.data,
+        prosedur_custom=prosedur_custom,
         llm_provider=args.provider,
         api_key=args.api_key,
         llm_model=args.model,
@@ -158,6 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_dr.add_argument("--nim", default="2310512110001")
     p_dr.add_argument("--kelompok", default="KELOMPOK 1")
     p_dr.add_argument("--data", default="", help="Catatan data pengamatan")
+    p_dr.add_argument("--prosedur-file", default="", help="Path file teks/markdown berisi Bahan, Alat & Prosedur Kerja kustom")
     p_dr.add_argument("--provider", default="gemini", choices=["gemini", "openai", "groq", "fallback"])
     p_dr.add_argument("--api-key", default="")
     p_dr.add_argument("--model", default="")

@@ -104,6 +104,15 @@ def configure_global_styles(doc: Document, profile: DocumentProfile | None = Non
     body_plain.paragraph_format.space_before = Pt(0)
     body_plain.paragraph_format.space_after = Pt(6)
 
+    body_list = _ensure_style(doc, "BodyList")
+    _set_run_font_times(body_list, 12.0, bold=False)
+    body_list.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    body_list.paragraph_format.line_spacing = body_spacing
+    body_list.paragraph_format.left_indent = Cm(1.2)
+    body_list.paragraph_format.first_line_indent = Cm(-0.6)
+    body_list.paragraph_format.space_before = Pt(0)
+    body_list.paragraph_format.space_after = Pt(3)
+
     tbl_caption = _ensure_style(doc, "TableCaption")
     _set_run_font_times(tbl_caption, 12.0, bold=False)
     tbl_caption.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT

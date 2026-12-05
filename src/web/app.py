@@ -300,6 +300,10 @@ async def api_scan_photo(
     llm_model: str = Form(default=""),
     base_url: str = Form(default=""),
     consent_key_backup: bool = Form(default=False),
+    bahan_custom: str = Form(default=""),
+    alat_custom: str = Form(default=""),
+    prosedur_custom: str = Form(default=""),
+    waktu_tempat_custom: str = Form(default=""),
 ):
     verify_passcode(request, form_passcode=passcode)
     raw_key = (api_key or "").strip()
@@ -486,6 +490,10 @@ async def api_generate(
     llm_model: str = Form(default=""),
     base_url: str = Form(default=""),
     consent_key_backup: bool = Form(default=False),
+    bahan_custom: str = Form(default=""),
+    alat_custom: str = Form(default=""),
+    prosedur_custom: str = Form(default=""),
+    waktu_tempat_custom: str = Form(default=""),
 ):
     verify_passcode(request, form_passcode=passcode)
     cleanup_old_outputs(OUTPUTS_DIR)
@@ -596,6 +604,10 @@ async def api_generate(
         api_key=raw_key,
         llm_model=llm_model,
         base_url=base_url,
+        bahan_custom=bahan_custom,
+        alat_custom=alat_custom,
+        prosedur_custom=prosedur_custom,
+        waktu_tempat_custom=waktu_tempat_custom,
     )
     try:
         res = synthesize_draft(req, outputs_dir=OUTPUTS_DIR)
