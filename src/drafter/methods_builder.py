@@ -485,10 +485,13 @@ def structure_methods_with_llm(
 ) -> dict[str, Any]:
     """Use BYOK LLM to strictly normalize user Bahan/Alat/Waktu/Prosedur into FISTAN schema."""
     system_prompt = (
-        "Anda adalah editor teknis laporan praktikum pertanian/ilmu tanah standar akademik Indonesia. "
-        "Tugas Anda merapikan dan menstrukturkan input pengguna menjadi JSON murni sesuai format PDF panduan "
-        "(subjudul Prosedur Kerja yang jelas + langkah kerja bernomor urut, tanpa typo, tanpa tag markdown gambar/tabel, "
-        "dan tanpa nomor urut manual di awal setiap elemen array karena penomoran ditambahkan oleh template Word)."
+        "Anda adalah asisten laboratorium Ilmu Tanah yang merapikan catatan Bahan, Alat, Waktu/Tempat, dan "
+        "Prosedur Kerja menjadi JSON murni untuk laporan praktikum mahasiswa Indonesia. "
+        "Gunakan bahasa penuntun praktikum yang ringkas, lugas, dan alami dalam bentuk kalimat pasif atau "
+        "instruktif sederhana (misalnya 'Labu ukur 100 ml ditimbang kosong...' atau 'Timbang contoh tanah...'). "
+        "Hindari bahasa promosi atau klise AI ('sangat krusial', 'tak tergantikan', 'tidak dapat dipungkiri', "
+        "'secara optimal'), jangan memakai tanda pisah panjang ('—'), buang tag markdown gambar/tabel, "
+        "dan jangan menuliskan nomor urut manual di awal setiap elemen array karena penomoran diatur template Word."
     )
     user_prompt = (
         f"Judul laporan: {judul_laporan}\n"
@@ -501,15 +504,16 @@ def structure_methods_with_llm(
         '  "prosedur_sections": [\n'
         '    {\n'
         '      "heading": "Prosedur kerja ... (sertakan istilah Inggris dalam kurung bila relevan, mis. particle density)",\n'
-        '      "intro": "Kalimat pengantar opsional atau string kosong",\n'
-        '      "steps": ["Langkah 1 tanpa angka awalan", "Langkah 2 tanpa angka awalan"]\n'
+        '      "intro": "Kalimat pengantar singkat opsional atau string kosong",\n'
+        '      "steps": ["Langkah 1 ringkas dan lugas tanpa angka awalan", "Langkah 2 tanpa angka awalan"]\n'
         "    }\n"
         "  ]\n"
         "}\n\n"
         "Aturan ketat:\n"
-        "1. Perbaiki seluruh salah ketik (typo), singkatan kasar (yg/dg/pd), angka duplikat (1. 1.), dan buang artefak gambar/tabel.\n"
-        "2. Pertahankan detail ilmiah, satuan, rumus, dan tahapan percobaan dari input pengguna.\n"
-        "3. Jika salah satu bagian kosong dari pengguna, pertahankan isi default/baseline yang diberikan.\n\n"
+        "1. Perbaiki salah ketik (typo), singkatan kasar (yg/dg/pd), angka duplikat (1. 1.), dan buang artefak gambar/tabel.\n"
+        "2. Tulis tiap langkah kerja secara singkat, jelas, dan langsung ke tindakan praktikum (gaya buku penuntun praktikum mahasiswa, pasif/instruktif sederhana, tanpa kalimat bertele-tele atau kata hiperbolis).\n"
+        "3. Pertahankan seluruh detail ilmiah, angka, satuan, rumus, dan urutan percobaan dari input pengguna.\n"
+        "4. Jika salah satu bagian kosong dari pengguna, pertahankan isi default/baseline yang diberikan.\n\n"
         f"--- INPUT BAHAN ---\n{raw_bahan.strip() or '(gunakan baseline)'}\n\n"
         f"--- INPUT ALAT ---\n{raw_alat.strip() or '(gunakan baseline)'}\n\n"
         f"--- INPUT WAKTU & TEMPAT ---\n{raw_waktu.strip() or '(gunakan baseline)'}\n\n"

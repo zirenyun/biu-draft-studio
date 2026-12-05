@@ -30,6 +30,143 @@ from .llm_client import LLMConfig, generate_text, resolve_llm_config
 
 WORDS_PER_A4_PAGE = 340
 
+BANNED_AI_CLICHES: tuple[str, ...] = (
+    "tidak dapat dipungkiri",
+    "tak dapat dipungkiri",
+    "di era modern",
+    "sangat krusial",
+    "tak tergantikan",
+    "pada akhirnya,",
+    "penting untuk dicatat",
+    "dalam konteks ini,",
+    "secara keseluruhan dapat disimpulkan",
+)
+
+_REPETITIVE_OPENERS_RE = re.compile(
+    r"^(?:Selain itu|Lebih lanjut|Di sisi lain),\s+",
+    re.IGNORECASE,
+)
+
+_CITATION_PAREN_RE = re.compile(r"\([A-Z][A-Za-z\-\'\s\.]+?,\s*\d{4}[a-z]?\)")
+
+
+def _replace_phrase_preserve_case(
+    text: str,
+    pattern: str,
+    replacement: str,
+) -> str:
+    """Replace regex matches case-aware; when deleting a sentence-start filler, capitalize next word."""
+    regex = re.compile(pattern, re.IGNORECASE)
+
+    def _sub(match: re.Match[str]) -> str:
+        start = match.start()
+        matched = match.group(0)
+        prefix = text[:start]
+        is_sentence_start = not prefix.strip() or bool(re.search(r"[.!?]\s*$", prefix))
+        if replacement:
+            if is_sentence_start or (matched and matched[0].isupper()):
+                return replacement[0].upper() + replacement[1:]
+            return replacement
+        return ""
+
+    if replacement:
+        return regex.sub(_sub, text)
+
+    # Deletion mode: iterate from right to left so indices stay valid when uppercasing following letter
+    matches = list(regex.finditer(text))
+    if not matches:
+        return text
+    out = text
+    for match in reversed(matches):
+        start, end = match.span()
+        prefix = out[:start]
+        suffix = out[end:]
+        is_sentence_start = not prefix.strip() or bool(re.search(r"[.!?]\s*$", prefix))
+        if is_sentence_start and suffix:
+            m_alpha = re.search(r"[A-Za-z]", suffix)
+            if m_alpha:
+                pos = m_alpha.start()
+                suffix = suffix[:pos] + suffix[pos].upper() + suffix[pos + 1 :]
+        out = prefix + suffix
+    return out
+
+
+def humanize_academic_prose(text: str) -> str:
+    """Gently strip AI-slop cliches and em-dash pairs without touching citations or numeric values."""
+    if not text or not text.strip():
+        return text
+
+    citations: list[str] = []
+
+    def _stash_citation(match: re.Match[str]) -> str:
+        citations.append(match.group(0))
+        return f"__CIT_TOKEN_{len(citations) - 1}__"
+
+    work = _CITATION_PAREN_RE.sub(_stash_citation, text)
+
+    # Convert em-dash parenthetical pairs and stray em-dashes into natural commas
+    work = re.sub(r"\s*—\s*([^—\n]+?)\s*—\s*", r", \1, ", work)
+    work = re.sub(r"\s*—\s*", ", ", work)
+    work = re.sub(r"\s+--\s+", ", ", work)
+
+    # Remove or soften common Indonesian AI-slop cliches
+    cliche_rules: list[tuple[str, str]] = [
+        (r"\b(?:tidak|tak)\s+dapat\s+dipungkiri\s+bahwa\s+", ""),
+        (r"\b(?:tidak|tak)\s+dapat\s+dipungkiri,\s*", ""),
+        (r"\b(?:tidak|tak)\s+dapat\s+dipungkiri\b", "terlihat jelas"),
+        (r"\bdi\s+era\s+modern(?:\s+ini)?\b", "saat ini"),
+        (r"\bsangat\s+krusial\b", "penting"),
+        (r"\bkrusial\b", "penting"),
+        (r"\b(?:tak|tidak)\s+tergantikan\b", "sangat diperlukan"),
+        (r"\bpada\s+akhirnya,\s*", ""),
+        (r"\bpada\s+akhirnya\b", "pada tahap akhir"),
+        (r"\bpenting\s+untuk\s+dicatat\s+bahwa\s+", ""),
+        (r"\bpenting\s+untuk\s+dicatat,\s*", ""),
+        (r"\bpenting\s+untuk\s+dicatat\b", "perlu diperhatikan"),
+        (r"\bdalam\s+konteks\s+ini,\s*", ""),
+        (r"\bdalam\s+konteks\s+ini\b", "pada kondisi tersebut"),
+        (r"\bsecara\s+keseluruhan,?\s+dapat\s+disimpulkan\s+bahwa\s+", "hasil pengamatan menunjukkan bahwa "),
+        (r"\bsecara\s+keseluruhan,?\s+dapat\s+disimpulkan,\s*", "berdasarkan hasil tersebut, "),
+        (r"\bsecara\s+keseluruhan,?\s+dapat\s+disimpulkan\b", "hasil tersebut menunjukkan"),
+    ]
+    for pat, repl in cliche_rules:
+        work = _replace_phrase_preserve_case(work, pat, repl)
+
+    # Clean up punctuation and whitespace artifacts without touching decimals
+    work = re.sub(r"\bbahwa,\s+", "bahwa ", work, flags=re.IGNORECASE)
+    work = re.sub(r"\s+([,.;:!?])", r"\1", work)
+    work = re.sub(r",\s*,+", ",", work)
+    work = re.sub(r",\s*([.;:!?])", r"\1", work)
+    work = re.sub(r"\s{2,}", " ", work).strip()
+
+    for idx, cit in enumerate(citations):
+        work = work.replace(f"__CIT_TOKEN_{idx}__", cit)
+
+    return work
+
+
+def _humanize_paragraphs(paragraphs: list[str]) -> list[str]:
+    """Apply humanize_academic_prose and avoid repetitive AI transitions on consecutive paragraphs."""
+    cleaned: list[str] = []
+    prev_had_opener = False
+    for raw in paragraphs:
+        text = humanize_academic_prose(str(raw).strip())
+        if not text:
+            continue
+        has_opener = bool(_REPETITIVE_OPENERS_RE.match(text))
+        if has_opener and prev_had_opener:
+            stripped = _REPETITIVE_OPENERS_RE.sub("", text, count=1).strip()
+            if stripped:
+                m_alpha = re.search(r"[A-Za-z]", stripped)
+                if m_alpha:
+                    pos = m_alpha.start()
+                    stripped = stripped[:pos] + stripped[pos].upper() + stripped[pos + 1 :]
+                text = stripped
+                has_opener = False
+        cleaned.append(text)
+        prev_had_opener = has_opener
+    return cleaned
+
 CSV_COLUMN_ALIASES: dict[str, str] = {
     "jenis": "label",
     "jenis_tanah": "label",
@@ -567,14 +704,14 @@ def _build_data_specific_discussion(
             for r in ka_recs
         )
         extra_pembahasan.append(
-            f"Analisis kadar air secara gravimetrik memperlihatkan dinamika daya simpan lengas pada masing-masing sampel, "
-            f"yaitu {details}. Selisih antara kadar air lapangan dan kapasitas lapang menggambarkan ruang pori meso yang "
-            f"masih mampu menampung air tersedia bagi tanaman setelah fase drainase gravitasi selesai, yang sangat "
-            f"dipengaruhi oleh tekstur dan kandungan bahan organik tanah {k1}."
+            f"Dari pengujian kadar air secara gravimetrik, kemampuan menahan lengas tiap contoh tanah tampak berbeda: "
+            f"{details}. Jarak angka antara kadar air lapangan dan kapasitas lapang mencerminkan seberapa banyak ruang "
+            f"pori meso yang masih sanggup menyimpan air setelah drainase gravitasi berhenti. Perbedaan seperti ini "
+            f"umumnya dipicu oleh variasi tekstur dan jumlah bahan organik tanah {k1}."
         )
         extra_kesimpulan.append(
-            f"Pengukuran kadar air gravimetrik menunjukkan variasi daya retensi lengas antar tanah ({details}), "
-            f"di mana sampel dengan kandungan bahan organik dan fraksi halus lebih tinggi mampu mempertahankan kadar air kapasitas lapang lebih besar {k1}."
+            f"Pengukuran kadar air gravimetrik memperlihatkan perbedaan daya simpan air antar sampel ({details}), "
+            f"dengan kadar air kapasitas lapang lebih tinggi pada tanah yang lebih kaya bahan organik dan fraksi halus {k1}."
         )
 
     # Texture pipette
@@ -585,13 +722,13 @@ def _build_data_specific_discussion(
             for r in tex_recs
         )
         extra_pembahasan.append(
-            f"Hasil penetapan tekstur tanah menggunakan metode pipet mengidentifikasi distribusi fraksi primer sebagai "
-            f"berikut: {details}. Dominasi fraksi pasir meningkatkan proporsi pori makro sehingga mempercepat perkolasi, "
-            f"sedangkan peningkatan proporsi liat dan debu memperluas luas permukaan jenis partikel untuk mengikat air dan "
-            f"membentuk agregat tanah yang stabil sebagaimana dikaji oleh {k0}."
+            f"Penetapan tekstur menggunakan metode pipet menghasilkan sebaran fraksi primer sebagai berikut: {details}. "
+            f"Tanah dengan porsi pasir besar cenderung mempunyai banyak pori makro sehingga air cepat lolos ke bawah. "
+            f"Sebaliknya, bertambahnya fraksi liat dan debu memperluas bidang permukaan partikel untuk mengikat lengas "
+            f"serta membantu pembentukan agregat yang lebih stabil {k0}."
         )
         extra_kesimpulan.append(
-            f"Analisis tekstur metode pipet menetapkan kelas tekstur tanah meliputi {details}, yang berkorelasi langsung dengan distribusi ukuran pori dan retensi air {k0}."
+            f"Analisis tekstur metode pipet menghasilkan kelas tekstur {details}, yang sejalan dengan pola distribusi pori dan kemampuan tanah menahan air {k0}."
         )
 
     # Hydraulic conductivity
@@ -602,12 +739,13 @@ def _build_data_specific_discussion(
             for r in ks_recs
         )
         extra_pembahasan.append(
-            f"Pengujian hantaran hidrolik tanah dalam keadaan jenuh menghasilkan nilai kecepatan aliran air vertikal "
-            f"sebagai berikut: {details}. Perbedaan nilai Ks mencerminkan kontinuitas pori makro dan stabilitas struktur "
-            f"tanah saat jenuh air, yang menentukan kebutuhan sistem drainase maupun efisiensi irigasi di lapangan {k2}."
+            f"Uji hantaran hidrolik jenuh memperlihatkan kecepatan aliran air vertikal yang tidak seragam, yaitu "
+            f"{details}. Nilai Ks yang lebih tinggi menandakan pori makro yang tersambung baik serta struktur tanah "
+            f"yang tidak mudah runtuh ketika jenuh air. Informasi ini berguna saat menentukan jarak saluran drainase "
+            f"maupun pengaturan irigasi di lahan {k2}."
         )
         extra_kesimpulan.append(
-            f"Hantaran hidrolik jenuh (Ks) tercatat sebesar {details}, menunjukkan perbedaan kemampuan tanah meloloskan air secara vertikal {k2}."
+            f"Nilai hantaran hidrolik jenuh (Ks) tercatat sebesar {details}, menggambarkan perbedaan laju pergerakan air vertikal antar contoh tanah {k2}."
         )
 
     # Peat decomposition (von Post & fiber content)
@@ -618,23 +756,91 @@ def _build_data_specific_discussion(
             for r in peat_recs
         )
         extra_pembahasan.append(
-            f"Evaluasi tingkat dekomposisi tanah organik menunjukkan kondisi kematangan gambut pada {details}. "
-            f"Kadar serat tumbuhan yang tinggi pada kelas fibrik menandakan dekomposisi awal dengan pori makro terbuka, "
-            f"sedangkan kelas hemik hingga saprik memperlihatkan pelapukan lanjut yang meningkatkan luas permukaan koloid "
-            f"organik serta kapasitas tukar kation sekaligus memerlukan pengendalian muka air tanah yang cermat {k1}."
+            f"Pengamatan tingkat kematangan tanah organik mencatat kondisi gambut pada {details}. Gambut dengan kadar "
+            f"serat tinggi pada kelas fibrik masih berada pada tahap pelapukan awal dan didominasi pori makro terbuka. "
+            f"Sementara itu, gambut hemik sampai saprik telah mengalami dekomposisi lebih lanjut sehingga permukaan "
+            f"koloid organiknya lebih luas, tetapi tetap membutuhkan pengaturan tinggi muka air agar tidak cepat menyusut {k1}."
         )
         extra_kesimpulan.append(
-            f"Penetapan kematangan gambut berdasarkan skala von Post dan kadar serat mengklasifikasikan sampel {details} sebagai dasar pengelolaan tata air lahan gambut {k1}."
+            f"Pengujian kematangan gambut lewat skala von Post dan kadar serat menempatkan sampel {details} sebagai acuan praktis tata air lahan gambut {k1}."
         )
 
     return extra_pembahasan, extra_kesimpulan
+
+
+def _format_ref_review_paragraph(
+    idx: int,
+    ref: AcademicReference,
+    abs_summary: str,
+    clean_finding: str,
+) -> str:
+    """Build a varied, natural Indonesian student literature-review paragraph for one reference."""
+    finding_note = ""
+    if clean_finding and clean_finding not in abs_summary:
+        finding_intros = (
+            f" Secara lebih rinci, tulisan tersebut mencatat: {clean_finding}",
+            f" Data pengamatan dalam artikel itu juga melaporkan: {clean_finding}",
+            f" Angka pengukuran yang dirangkum memperlihatkan: {clean_finding}",
+            f" Hasil spesifik yang dicatat penulis mencakup: {clean_finding}",
+        )
+        finding_note = finding_intros[idx % len(finding_intros)]
+
+    journal = (ref.journal or "jurnal ilmiah terkait").strip()
+    title = ref.title.rstrip(".")
+    key = ref.in_text_key
+
+    templates = (
+        (
+            f"Kajian yang dimuat pada {journal} {key} membahas topik \"{title}\". "
+            f"Inti pembahasan dari studi tersebut merangkum temuan sebagai berikut: {abs_summary}{finding_note} "
+            f"Dari uraian ini terlihat bahwa perubahan kepadatan tanah dan kandungan bahan organik berpengaruh "
+            f"langsung terhadap kemudahan akar menembus lapisan olah serta ketersediaan udara di dalam pori."
+        ),
+        (
+            f"Dalam publikasinya di {journal}, {key} menelaah persoalan mengenai \"{title}\". "
+            f"Berdasarkan data lapangan dan pengujian laboratorium yang dilaporkan, diperoleh gambaran bahwa: "
+            f"{abs_summary}{finding_note} Temuan ini dapat dijadikan pembanding untuk menjelaskan mengapa dua contoh "
+            f"tanah dari lokasi berbeda memperlihatkan kapasitas simpan lengas yang tidak sama."
+        ),
+        (
+            f"Keterkaitan antara penyusun padatan tanah dan arsitektur ruang pori turut diulas oleh {key} lewat "
+            f"artikel berjudul \"{title}\" pada {journal}. Pokok hasil pengamatannya menjelaskan bahwa: "
+            f"{abs_summary}{finding_note} Penjelasan tersebut membantu saat membaca angka bobot isi dan porositas "
+            f"hasil praktikum agar tidak terlepas dari kondisi fisik tanah di lapangan."
+        ),
+        (
+            f"Pengukuran sifat fisik tanah pada beragam tipe lahan dilaporkan oleh {key} dalam {journal} dengan "
+            f"judul \"{title}\". Rangkuman hasil penelitiannya mencatat hal utama berikut: {abs_summary}{finding_note} "
+            f"Catatan ini sejalan dengan kebutuhan evaluasi sifat fisik tanah sebelum menentukan tindakan pengolahan "
+            f"maupun pemeliharaan struktur tanah pertanian."
+        ),
+        (
+            f"Salah satu rujukan yang mengkaji dinamika air dan padatan tanah terbit di {journal} melalui tulisan "
+            f"{key} berjudul \"{title}\". Penulis memaparkan hasil pengujian bahwa: {abs_summary}{finding_note} "
+            f"Dari hasil tersebut dapat dipahami bahwa kestabilan pori tanah bergantung pada perimbangan fraksi "
+            f"tekstur, kerapatan partikel, serta tingkat pelapukan bahan organik penyusunnya."
+        ),
+        (
+            f"Artikel ilmiah berjudul \"{title}\" yang dipublikasikan pada {journal} {key} menyajikan bukti terukur "
+            f"mengenai respon fisik tanah terhadap kondisi lingkungan dan pengelolaan lahan. Inti temuan yang "
+            f"dihimpun menunjukkan bahwa: {abs_summary}{finding_note} Ulasan ini memperkuat perlunya pengamatan "
+            f"kuantitatif di laboratorium sebagai pelengkap deskripsi profil tanah di lapangan."
+        ),
+        (
+            f"Bukti empiris tentang variasi parameter fisika tanah juga dapat dilihat pada tulisan {key} di {journal} "
+            f"mengenai \"{title}\". Pokok temuan yang disampaikan antara lain: {abs_summary}{finding_note} "
+            f"Gambaran tersebut menegaskan bahwa pemantauan rutin terhadap kepadatan dan kelulusan air tanah berguna "
+            f"untuk mencegah penurunan mutu fisik lahan secara bertahap."
+        ),
+    )
+    return templates[idx % len(templates)]
 
 
 def _synthesize_structured_fallback(
     request: DraftRequest,
     refs: list[AcademicReference],
 ) -> dict[str, Any]:
-    """Build cohesive Indonesian academic chapters grounded directly in harvested live abstracts."""
+    """Build cohesive, organic Indonesian academic chapters grounded directly in harvested live abstracts."""
     keys = [r.in_text_key for r in refs]
     k0 = keys[0] if len(keys) > 0 else ""
     k1 = keys[1] if len(keys) > 1 else k0
@@ -644,61 +850,89 @@ def _synthesize_structured_fallback(
     # --- PENDAHULUAN (target >= 720 words for >= 2 A4 pages) ---
     pend_paras = [
         (
-            f"Tanah merupakan sistem tiga fase dinamis yang tersusun atas padatan mineral dan bahan organik, "
-            f"air, serta udara yang mengisi ruang pori tanah. Keseimbangan proporsi antar ketiga fase tersebut "
-            f"sangat menentukan kemampuan tanah dalam mendukung pertumbuhan akar tanaman, menyimpan cadangan air, "
-            f"memfasilitasi pertukaran gas oksigen dan karbon dioksida, serta menjaga stabilitas ekosistem pertanian. "
-            f"Pemahaman menyeluruh mengenai sifat fisik tanah menjadi landasan krusial sebelum melakukan pengelolaan "
-            f"lahan secara intensif maupun konservasi sumber daya tanah jangka panjang {k0}."
+            f"Tanah tersusun atas tiga fase yang saling mengisi, yakni padatan mineral beserta bahan organik, air, "
+            f"dan udara di dalam ruang pori. Perbandingan ketiga fase ini tidak bersifat tetap, melainkan berubah "
+            f"mengikuti tekstur, cuaca, serta cara lahan dikelola. Ketika proporsi pori dan padatan berada pada "
+            f"kondisi seimbang, akar tanaman lebih leluasa tumbuh, cadangan air terjaga, dan pertukaran oksigen "
+            f"berlangsung lancar. Karena itu, pengenalan sifat fisik tanah menjadi dasar penting sebelum menentukan "
+            f"teknik budidaya ataupun upaya konservasi lahan {k0}."
         ),
         (
-            f"Dalam kajian fisika tanah modern, parameter dasar seperti kerapatan partikel (particle density), "
-            f"kerapatan isi (bulk density), porositas total, tekstur, kadar air kapasitas lapang, hantaran hidrolik, "
-            f"dan kemantapan agregat saling berkaitan membentuk arsitektur ruang pori tanah. Perubahan pada salah satu "
-            f"parameter—misalnya pemadatan tanah akibat aktivitas mekanisasi atau penurunan kadar bahan organik—akan "
-            f"langsung meningkatkan nilai bulk density dan menurunkan porositas total tanah {k1}."
+            f"Pada kajian fisika tanah, parameter seperti kerapatan partikel (particle density), kerapatan isi "
+            f"(bulk density), porositas total, tekstur, kadar air kapasitas lapang, hantaran hidrolik, dan kemantapan "
+            f"agregat tidak berdiri sendiri. Semuanya saling terhubung membentuk susunan pori tanah. Perubahan pada "
+            f"satu faktor, misalnya pemadatan akibat lintasan alat berat atau menyusutnya kandungan bahan organik, "
+            f"langsung menaikkan nilai bulk density sekaligus memperkecil ruang pori total {k1}."
         ),
         (
-            f"Perbedaan karakteristik tanah mineral bertekstur kasar, tanah mineral bertekstur sedang, dan tanah "
-            f"organik (gambut) sangat nyata terlihat di wilayah Kalimantan Selatan. Tanah mineral bertekstur kasar "
-            f"didominasi fraksi pasir dengan pori makro tinggi sehingga infiltrasi berlangsung cepat tetapi kapasitas "
-            f"retensi air rendah. Sebaliknya, tanah gambut memiliki kandungan bahan organik sangat tinggi, bobot isi "
-            f"rendah, serta porositas total yang jauh lebih besar dibanding tanah mineral {k2}."
+            f"Di wilayah Kalimantan Selatan, perbedaan karakter antara tanah mineral bertekstur kasar, tanah mineral "
+            f"bertekstur sedang, dan tanah organik (gambut) tampak sangat kontras di lapangan. Tanah mineral kasar "
+            f"didominasi butiran pasir dengan pori makro yang lebar, sehingga air hujan cepat meresap tetapi daya "
+            f"simpan lengasnya rendah. Kondisi sebaliknya muncul pada tanah gambut yang kaya bahan organik, memiliki "
+            f"bobot isi amat ringan, dan menyimpan porositas total jauh lebih besar dibanding tanah mineral {k2}."
         ),
         (
-            "Penetapan sifat fisik tanah tidak cukup dilakukan melalui pengamatan visual di lapangan semata, melainkan "
-            "harus dikuantifikasi melalui analisis laboratorium yang terstandar. Di lapangan, pengamat dapat mendeskripsikan "
-            "warna tanah, tekstur rasa, struktur, konsistensi, serta tingkat dekomposisi gambut melalui skala von Post. "
-            "Selanjutnya, sampel tanah utuh (undisturbed soil sample) menggunakan ring sampel dan sampel tanah terganggu "
-            "dianalisis di laboratorium untuk memperoleh nilai numerik yang akurat dan dapat dibandingkan antar lokasi."
+            "Pengamatan visual di lapangan saja belum cukup untuk menilai mutu fisik tanah secara menyeluruh. "
+            "Di lokasi pengambilan contoh, praktikan memang dapat mencatat warna tanah, tekstur rasa, struktur, "
+            "konsistensi, dan tingkat pelapukan gambut lewat skala von Post. Meski demikian, angka pengukuran yang "
+            "teliti tetap memerlukan pengujian laboratorium yang terstandar. Sampel tanah utuh (undisturbed soil "
+            "sample) yang diambil memakai ring sampel serta contoh tanah terganggu diuji di laboratorium agar nilainya "
+            "bisa dibandingkan secara objektif antar lokasi."
         ),
         (
-            "Kerapatan isi (bulk density) menggambarkan perbandingan antara massa tanah kering oven dengan volume total "
-            "tanah termasuk ruang porinya, sedangkan kerapatan partikel (particle density) mengukur massa padatan tanah "
-            "per satuan volume padatan tanpa memperhitungkan pori. Kombinasi kedua nilai tersebut memungkinkan perhitungan "
-            "porositas total secara matematis, yang menjadi indikator utama aerasi dan ketersediaan ruang bagi perakaran. "
-            "Selain itu, pengujian tekstur dengan metode pipet, hantaran hidrolik jenuh, serta kemantapan agregat metode "
-            "elutriasi dan Emerson melengkapi diagnosis kerentanan tanah terhadap erosi dan degradasi fisik."
+            "Kerapatan isi (bulk density) menyatakan nisbah bobot tanah kering oven terhadap volume total tanah "
+            "termasuk ruang porinya. Sebaliknya, kerapatan partikel (particle density) hanya menghitung massa "
+            "padatan per satuan volume padatan tanpa menyertakan pori. Dari kedua angka ini, porositas total dapat "
+            "dihitung langsung sebagai petunjuk awal aerasi dan kelonggaran media perakaran. Pengujian lanjutan "
+            "seperti tekstur metode pipet, hantaran hidrolik jenuh, serta kemantapan agregat metode elutriasi dan "
+            "Emerson melengkapi pembacaan tingkat kepekaan tanah terhadap pemadatan maupun erosi."
         ),
         (
-            f"Topik praktikum yang berfokus pada {request.topik_keywords} memiliki relevansi langsung terhadap tantangan "
-            f"pengelolaan lahan berkelanjutan di daerah tropika basah. Dengan mengintegrasikan pengamatan lapangan di "
-            f"{request.lokasi_lapangan} dan pengujian terukur di {request.lokasi_lab}, mahasiswa dapat menghubungkan teori "
-            f"fisika tanah dengan kondisi nyata di lapangan secara empiris dan terstruktur."
+            f"Bahasan praktikum yang berfokus pada {request.topik_keywords} berkaitan erat dengan persoalan nyata "
+            f"pengelolaan lahan di daerah tropika basah. Melalui pengamatan lapangan di {request.lokasi_lapangan} "
+            f"yang dilanjutkan pengujian terukur di {request.lokasi_lab}, praktikan dapat mencocokkan konsep teori "
+            f"fisika tanah dengan angka hasil pengukuran langsung di laboratorium."
         ),
     ]
 
     pend_expansion = [
         (
-            f"Kajian literatur mutakhir menegaskan bahwa variasi tata guna lahan, kandungan karbon organik, serta "
-            f"intensitas pengolahan tanah berperan besar terhadap dinamika sifat fisik tanah {k0}. Oleh sebab itu, "
-            f"praktikum Fisika Tanah dirancang secara komprehensif mulai dari pengamatan profil tanah mineral dan organik "
-            f"di lapangan hingga sebelas rangkaian analisis laboratorium yang saling melengkapi."
+            f"Sejumlah kajian pustaka juga memperlihatkan bahwa perbedaan tutupan lahan, pasokan karbon organik, dan "
+            f"intensitas pengolahan tanah ikut mengubah sifat fisik tanah dari waktu ke waktu {k0}. Oleh sebab itu, "
+            f"rangkaian praktikum Fisika Tanah disusun berurutan mulai dari deskripsi profil tanah mineral dan organik "
+            f"di lapangan sampai sebelas uji laboratorium yang saling mengonfirmasi."
         ),
         (
-            f"Melalui pengukuran sistematis yang terdokumentasi dalam laporan akhir ini, diharapkan diperoleh gambaran "
-            f"kuantitatif mengenai mutu fisik berbagai jenis tanah di Kalimantan Selatan serta implikasinya terhadap "
-            f"efisiensi pemupukan, tata air lahan, dan pemilihan komoditas pertanian yang adaptif {k1}."
+            f"Hasil pengukuran yang dirangkum dalam laporan akhir ini diharapkan memberi gambaran terukur mengenai "
+            f"kondisi fisik beberapa jenis tanah di Kalimantan Selatan. Data tersebut berguna sebagai bahan "
+            f"pertimbangan dalam menyusun tata air lahan, efisiensi pemupukan, serta pemilihan jenis tanaman yang "
+            f"sesuai dengan daya dukung fisik tanah setempat {k1}."
+        ),
+        (
+            f"Keterampilan membaca hubungan antar parameter fisika tanah juga melatih ketelitian praktikan saat "
+            f"menafsirkan anomali data laboratorium. Misalnya, nilai bulk density yang rendah belum otomatis berarti "
+            f"tanah mudah dikelola bila berasal dari gambut mentah yang mudah mengalami penyusutan ketika dikeringkan. "
+            f"Pemahaman menyeluruh seperti ini membuat evaluasi mutu lahan lebih akurat dan sesuai kondisi lapang {k2}."
+        ),
+        (
+            f"Pada praktik pertanian di lahan kering maupun lahan basah, gangguan fisik tanah sering kali muncul lebih "
+            f"cepat daripada gejala kahat hara. Lapisan olah yang memadat akibat pengolahan berulang saat tanah terlalu "
+            f"basah dapat menghambat penetrasi akar dan memicu genangan sementara sesudah hujan deras. Pencatatan "
+            f"parameter kadar air kapasitas lapang, hantaran hidrolik jenuh, serta stabilitas agregat membantu "
+            f"mengenali gejala penurunan mutu struktur tersebut sejak dini {k0}."
+        ),
+        (
+            f"Perbandingan lintas jenis tanah dalam satu rangkaian praktikum memberi sudut pandang praktis bagi "
+            f"mahasiswa Ilmu Tanah. Dengan melihat langsung bagaimana tanah berpasir, tanah bertekstur sedang, dan "
+            f"gambut merespons air serta beban mekanis secara berbeda, rekomendasi pengelolaan seperti pemberian "
+            f"amelioran organik, pengaturan jarak parit drainase, dan kedalaman olah tanah dapat disusun berdasarkan "
+            f"bukti pengukuran, bukan sekadar perkiraan visual {k1}."
+        ),
+        (
+            f"Melalui penyusunan laporan akhir ini, seluruh data pengamatan lapangan dan hasil perhitungan laboratorium "
+            f"didokumentasikan secara runtut beserta acuan pustaka ilmiah terverifikasi. Diharapkan hasil praktikum ini "
+            f"tidak hanya memenuhi syarat akademik mata kuliah Fisika Tanah, tetapi juga menjadi bekal analisis lapangan "
+            f"yang dapat diterapkan pada kegiatan survei dan pengelolaan lahan pertanian di Kalimantan Selatan {k2}."
         ),
     ]
     min_pend_words = max(720, request.min_pendahuluan_pages * WORDS_PER_A4_PAGE)
@@ -707,54 +941,47 @@ def _synthesize_structured_fallback(
     # --- TINJAUAN PUSTAKA (target >= 1100 words for >= 3 A4 pages, citing EVERY ref!) ---
     tinjauan_paras: list[str] = [
         (
-            f"Kajian pustaka ini merangkum temuan empiris dari {len(refs)} publikasi ilmiah terverifikasi DOI dalam "
-            f"kurun sepuluh tahun terakhir yang relevan dengan {request.topik_keywords}. Sifat fisik tanah berfungsi "
-            f"sebagai pengendali utama siklus hidrologi skala tapak, dinamika aerasi, dan ketahanan mekanis tanah "
-            f"terhadap beban eksternal serta erosi permukaan."
+            f"Bagian ini merangkum hasil penelitian dari {len(refs)} artikel ilmiah ber-DOI terverifikasi dalam "
+            f"sepuluh tahun terakhir yang berkaitan dengan {request.topik_keywords}. Sifat fisik tanah memegang "
+            f"peran besar dalam mengatur pergerakan air, pertukaran udara di zona akar, serta ketahanan permukaan "
+            f"tanah terhadap tekanan mekanis dan aliran permukaan."
         )
     ]
 
-    for ref in refs:
+    for idx, ref in enumerate(refs):
         evidence_src = ref.full_text_excerpt if (ref.evidence_level == "full_text_oa" and ref.full_text_excerpt) else ref.abstract
         abs_summary = _summarize_abstract_sentences(evidence_src, max_sentences=3)
         clean_finding = _strip_embedded_citations(ref.key_findings) if ref.key_findings else ""
-        finding_note = f" Secara kuantitatif, {clean_finding}" if clean_finding and clean_finding not in abs_summary else ""
-        tinjauan_paras.append(
-            f"Penelitian yang dipublikasikan dalam {ref.journal} oleh {ref.in_text_key} berjudul "
-            f"\"{ref.title}\" mengkaji aspek kunci terkait dinamika fisika tanah. Berdasarkan hasil penelitian "
-            f"tersebut, dilaporkan temuan utama bahwa: {abs_summary}{finding_note} Temuan empiris {ref.in_text_key} menegaskan "
-            f"pentingnya pemantauan kuantitatif terhadap parameter kepadatan tanah, distribusi ukuran pori, dan "
-            f"interaksi antara bahan organik dengan matriks mineral tanah dalam menjaga produktivitas lahan."
-        )
+        tinjauan_paras.append(_format_ref_review_paragraph(idx, ref, abs_summary, clean_finding))
 
     tinjauan_thematic = [
         (
-            f"Secara konseptual, kerapatan isi (bulk density) tanah mineral pertanian umumnya berkisar antara 1,0 hingga "
-            f"1,6 g/cm3 bergantung pada tekstur, struktur, dan tingkat pemadatan, sementara tanah berpasir cenderung "
-            f"memiliki nilai bulk density lebih tinggi karena ukuran butirnya rapat dan kadar bahan organiknya rendah {k0}. "
-            f"Sebaliknya, penambahan bahan organik dan pelestarian struktur agregat yang baik mampu menurunkan kerapatan "
-            f"isi sekaligus meningkatkan ruang pori total serta kapasitas menyimpan air tersedia bagi tanaman {k1}."
+            f"Secara umum, kerapatan isi (bulk density) tanah mineral pertanian berada pada kisaran 1,0 hingga "
+            f"1,6 g/cm3 tergantung tekstur, struktur, dan riwayat pemadatannya. Tanah berpasir biasanya mencatat "
+            f"bulk density lebih tinggi karena susunan butirnya rapat dan kandungan bahan organiknya rendah {k0}. "
+            f"Pemberian bahan organik serta penjagaan struktur agregat dapat menurunkan bobot isi sekaligus menambah "
+            f"ruang pori total dan cadangan air tersedia bagi tanaman {k1}."
         ),
         (
-            f"Kerapatan partikel (particle density) pada tanah mineral umumnya mendekati nilai 2,65 g/cm3 karena dominasi "
-            f"mineral kuarsa dan silikat, sedangkan kehadiran bahan organik dalam jumlah tinggi (dengan bobot jenis "
-            f"padatan sekitar 1,3–1,5 g/cm3) pada tanah gambut akan menurunkan nilai particle density secara signifikan {k2}. "
-            f"Oleh karena itu, penggunaan angka asumsi 2,65 g/cm3 tidak tepat diterapkan pada tanah organik atau tanah "
-            f"vulkanik kaya bahan organik, sehingga penetapan laboratorium menggunakan piknometer atau labu ukur tetap "
-            f"diperlukan untuk menghitung porositas secara presisi."
+            f"Kerapatan partikel (particle density) tanah mineral rata-rata mendekati 2,65 g/cm3 akibat dominasi "
+            f"mineral kuarsa dan silikat. Berbeda dengan itu, tanah gambut mengandung bahan organik tinggi dengan "
+            f"bobot jenis padatan sekitar 1,3–1,5 g/cm3 sehingga angka particle density turun cukup jauh {k2}. "
+            f"Atas dasar tersebut, nilai asumsi 2,65 g/cm3 kurang tepat bila langsung dipakai pada tanah organik "
+            f"atau tanah kaya humus, sehingga pengukuran memakai piknometer atau labu ukur tetap diperlukan agar "
+            f"perhitungan porositas tidak meleset."
         ),
         (
-            f"Porositas total tanah yang dihitung dari hubungan bulk density dan particle density merepresentasikan fraksi "
-            f"volume tanah yang dapat diisi air dan udara. Namun, kesuburan fisik tanah tidak hanya ditentukan oleh "
-            f"persentase porositas total semata, melainkan oleh distribusi pori makro (drainase dan aerasi), pori meso "
-            f"(penyimpan air tersedia), dan pori mikro (air terikat kuat) yang sangat dipengaruhi oleh tekstur metode "
-            f"pipet serta stabilitas agregat tanah {k0}."
+            f"Porositas total yang diperoleh dari nisbah bulk density dan particle density menunjukkan porsi volume "
+            f"tanah yang bisa ditempati air dan udara. Walau demikian, mutu fisik tanah tidak cukup dinilai dari "
+            f"angka porositas total saja. Pembagian antara pori makro untuk drainase dan aerasi, pori meso untuk "
+            f"menyimpan air tersedia, serta pori mikro yang mengikat air secara kuat jauh lebih menentukan, dan "
+            f"ketiganya sangat dipengaruhi tekstur metode pipet serta kemantapan agregat {k0}."
         ),
         (
-            f"Pada ekosistem lahan basah dan tanah gambut, tingkat dekomposisi bahan organik—yang secara klasik "
-            f"diklasifikasikan menjadi fibrik, hemik, dan saprik melalui uji perasan lapangan dan skala von Post—secara "
-            f"langsung menentukan kadar serat, hantaran hidrolik jenuh, serta kerentanan lahan terhadap subsiden dan "
-            f"sifat kering tak balik (irreversible drying) apabila terjadi drainase berlebihan {k1}."
+            f"Pada lahan basah dan ekosistem gambut, tingkat pelapukan bahan organik biasanya dibagi ke dalam kelas "
+            f"fibrik, hemik, dan saprik melalui uji perasan lapangan dan skala von Post. Perbedaan tingkat kematangan "
+            f"tersebut berkaitan langsung dengan kadar serat, kecepatan hantaran hidrolik jenuh, serta risiko subsiden "
+            f"dan sifat kering tak balik (irreversible drying) apabila muka air tanah diturunkan terlalu dalam {k1}."
         ),
     ]
     tinjauan_paras.extend(tinjauan_thematic)
@@ -764,50 +991,65 @@ def _synthesize_structured_fallback(
         min_tinj_words,
         [
             (
-                f"Sintesis dari berbagai studi terkini menunjukkan bahwa integrasi data laboratorium dan kondisi lapangan "
-                f"sangat membantu dalam merumuskan rekomendasi pengelolaan tanah spesifik lokasi {k2}. Kombinasi antara "
-                f"perbaikan bahan organik, pengolahan tanah konservasi, dan pengaturan muka air tanah merupakan langkah "
-                f"strategis untuk mempertahankan porositas dan kemantapan agregat jangka panjang."
+                f"Rangkuman berbagai studi terbaru memperlihatkan bahwa penggabungan data laboratorium dan catatan "
+                f"lapangan memudahkan penyusunan rekomendasi pengelolaan tanah sesuai karakter setempat {k2}. "
+                f"Penambahan bahan organik, pengolahan tanah konservasi, dan pengaturan muka air merupakan langkah "
+                f"praktis untuk menjaga porositas serta kestabilan agregat dalam jangka panjang."
             ),
             (
-                f"Dengan mengacu pada kerangka empiris yang dibangun oleh {k0} dan {k1}, evaluasi sifat fisik tanah "
-                f"dalam praktikum ini diarahkan untuk mengidentifikasi perbedaan respons antara tanah mineral bertekstur "
-                f"kasar, tanah mineral bertekstur sedang, dan tanah gambut terhadap faktor pembentukan dan pengelolaannya."
+                f"Mengacu pada temuan empiris {k0} dan {k1}, pembahasan sifat fisik tanah dalam praktikum ini "
+                f"difokuskan untuk melihat perbedaan karakter antara tanah mineral bertekstur kasar, tanah mineral "
+                f"bertekstur sedang, dan tanah gambut sesuai faktor pembentuk serta kondisi pengelolaannya."
             ),
             (
-                f"Analisis kadar air kapasitas lapang secara gravimetrik berkaitan erat dengan distribusi ukuran pori "
-                f"meso dan mikro tanah. Pada kondisi kapasitas lapang, air bebas di pori makro telah terdrainase oleh gaya "
-                f"gravitasi sehingga air yang tersisa berada pada potensial matriks sekitar -33 kPa dan tersedia bagi "
-                f"penyerapan akar tanaman budidaya {k0}."
+                f"Penetapan kadar air kapasitas lapang secara gravimetrik mencerminkan sebaran pori meso dan mikro "
+                f"di dalam tanah. Saat kapasitas lapang tercapai, air bebas pada pori makro telah turun akibat gaya "
+                f"gravitasi sehingga air yang bertahan pada potensial matriks sekitar -33 kPa dapat diserap oleh "
+                f"perakaran tanaman budidaya {k0}."
             ),
             (
-                f"Selain kapasitas menahan air, kecepatan pergerakan air dalam profil tanah jenuh yang dinyatakan sebagai "
-                f"hantaran hidrolik jenuh (Ks) sangat dipengaruhi oleh kontinuitas pori makro, retakan struktur, dan "
-                f"aktivitas biologis seperti liang cacing serta saluran akar tua. Pengamatan {k1} menunjukkan bahwa "
-                f"pemadatan akibat lintasan alat berat mampu memutus konektivitas pori makro dan menurunkan nilai Ks secara drastis."
+                f"Di samping kemampuan menahan lengas, laju aliran air pada tanah jenuh yang dinyatakan sebagai "
+                f"hantaran hidrolik jenuh (Ks) bergantung pada kesinambungan pori makro, rekahan struktur, serta "
+                f"saluran biologi seperti liang cacing dan bekas akar. Catatan {k1} memperlihatkan bahwa pemadatan "
+                f"oleh alat berat dapat memutus jaringan pori makro dan menurunkan nilai Ks secara tajam."
             ),
             (
-                f"Kemantapan agregat tanah yang diukur melalui metode pengayakan basah atau elutriasi Sekara dan Brunner "
-                f"serta uji perendaman Emerson mencerminkan daya tahan unit struktur tanah terhadap slaking dan dispersi. "
-                f"Agregat yang mantap mencegah penyumbatan pori permukaan oleh partikel liat terdispersi, menjaga laju "
-                f"infiltrasi air hujan, serta menekan risiko erosi lembar di lahan miring {k2}."
+                f"Kemantapan agregat yang diuji memakai metode elutriasi Sekara dan Brunner serta uji perendaman "
+                f"Emerson menggambarkan ketahanan gumpalan tanah terhadap slaking dan dispersi. Agregat yang mantap "
+                f"menjaga pori permukaan tidak cepat tersumbat partikel liat halus, mempertahankan infiltrasi hujan, "
+                f"serta menekan laju erosi lembar pada lahan miring {k2}."
             ),
             (
-                f"Pada akhirnya, keterpaduan seluruh parameter fisika tanah—mulai dari kerapatan partikel, kerapatan isi, "
-                f"porositas, tekstur, kadar air, permeabilitas, hingga karakteristik bahan organik gambut—menjadi tolok "
-                f"ukur ilmiah dalam menilai kualitas fisik tanah (soil physical quality) dan merancang sistem budidaya "
-                f"pertanian yang produktif serta berkelanjutan di lahan tropika basah {k0}."
+                f"Keterpaduan seluruh parameter fisika tanah, mulai dari kerapatan partikel, kerapatan isi, porositas, "
+                f"tekstur, kadar air, permeabilitas, hingga sifat bahan organik gambut, memberi dasar terukur untuk "
+                f"menilai mutu fisik tanah (soil physical quality). Dengan data tersebut, perencanaan budidaya pada "
+                f"lahan tropika basah dapat disusun lebih realistis dan berkelanjutan {k0}."
             ),
             (
-                f"Dalam konteks pertanian presisi dan konservasi lahan rawa serta lahan kering masam di Indonesia, "
-                f"pemetaan variasi spasial bulk density dan porositas tanah memungkinkan penentuan zona pengelolaan "
-                f"spesifik lokasi, dosis bahan amelioran organik, serta kedalaman olah tanah yang paling efisien tanpa "
-                f"merusak lapisan bawah permukaan tanah {k1}."
+                f"Pada pengelolaan lahan rawa dan lahan kering masam di Indonesia, pemetaan sebaran bulk density dan "
+                f"porositas membantu penentuan zona olah, takaran amelioran organik, serta kedalaman pengolahan tanah "
+                f"yang aman tanpa merusak lapisan bawah permukaan {k1}."
             ),
             (
-                f"Oleh karena itu, rangkaian analisis fisika tanah yang mencakup pengamatan profil lapangan hingga uji "
-                f"laboratorium terstandar merupakan instrumen ilmiah yang tak tergantikan dalam mengevaluasi degradasi "
-                f"struktur tanah sekaligus memvalidasi keberhasilan praktik rehabilitasi lahan jangka panjang {k2}."
+                f"Rangkaian pengamatan profil lapangan yang dipadukan dengan uji laboratorium terstandar menjadi "
+                f"pegangan ilmiah yang sangat diperlukan untuk mendeteksi gejala degradasi struktur tanah sekaligus "
+                f"memeriksa hasil perbaikan lahan dari musim ke musim {k2}."
+            ),
+            (
+                f"Deskripsi morfologi profil di lapangan, seperti warna tanah menurut buku Munsell, bentuk struktur, "
+                f"serta konsistensi saat lembap dan basah, memberi petunjuk cepat sebelum contoh tanah dibawa ke "
+                f"laboratorium. Warna tanah yang lebih gelap umumnya berkaitan dengan akumulasi bahan organik yang "
+                f"membantu memperluas ruang pori dan menurunkan bobot isi lapisan atas {k0}."
+            ),
+            (
+                f"Konsistensi tanah juga erat kaitannya dengan penentuan waktu olah lahan yang aman. Pengolahan tanah "
+                f"ketika kadar air masih melebihi batas plastis justru memicu pelumpuran dan pemadatan lapisan tapak "
+                f"bajak, sehingga laju infiltrasi menurun dan akar tanaman sulit berkembang ke lapisan bawah {k1}."
+            ),
+            (
+                f"Selain dinamika air, kecukupan ruang pori berisi udara menentukan kelancaran respirasi akar dan "
+                f"aktivitas mikroorganisme aerob di perakaran. Ketika pori makro menyempit akibat pemadatan atau "
+                f"genangan berkepanjangan, difusi oksigen terhambat dan pertumbuhan tanaman budidaya ikut tertekan {k2}."
             ),
         ],
     )
@@ -846,56 +1088,55 @@ def _synthesize_structured_fallback(
 
     # --- PEMBAHASAN (integrates user data_pengamatan + citations) ---
     obs_note = request.data_pengamatan.strip() or (
-        "Tanah mineral kasar menunjukkan bulk density lebih tinggi dibanding tanah mineral sedang dan gambut, "
+        "Tanah mineral kasar mencatat bulk density lebih tinggi dibanding tanah mineral sedang dan gambut, "
         "sedangkan tanah gambut memperlihatkan porositas tertinggi."
     )
     pembahasan_paras = [
         (
-            f"Berdasarkan data pengamatan praktikum yang diperoleh ({obs_note}), terlihat perbedaan fisik yang tegas "
-            f"antara tanah mineral bertekstur kasar, tanah mineral bertekstur sedang, dan tanah gambut. Variasi nilai "
-            f"kerapatan isi (bulk density), kerapatan partikel (particle density), dan porositas total mencerminkan "
-            f"perbedaan komposisi mineralogi, distribusi ukuran butir, serta proporsi bahan organik masing-masing tanah {k0}."
+            f"Berdasarkan data pengamatan praktikum ({obs_note}), perbedaan sifat fisik antara tanah mineral "
+            f"bertekstur kasar, tanah mineral bertekstur sedang, dan tanah gambut terlihat cukup tegas. Perubahan "
+            f"angka kerapatan isi (bulk density), kerapatan partikel (particle density), dan porositas total "
+            f"mengikuti susunan mineral, sebaran ukuran butir, serta kadar bahan organik masing-masing sampel {k0}."
         ),
         (
-            f"Pada sampel tanah mineral bertekstur kasar, dominasi fraksi pasir menyebabkan kontak antarbutir padat "
-            f"dengan kontribusi bahan organik yang relatif rendah, sehingga menghasilkan nilai bulk density yang lebih "
-            f"tinggi dan porositas total yang lebih rendah dibandingkan tanah bertekstur sedang. Sebaliknya, pada tanah "
-            f"mineral bertekstur sedang yang memiliki proporsi debu, liat, dan bahan organik lebih seimbang, terbentuk "
-            f"agregat tanah yang lebih remah sehingga menurunkan bulk density dan meningkatkan ruang pori total. Pola ini "
-            f"sejalan dengan hasil kajian {k1} yang menekankan peran tekstur dan bahan organik dalam membentuk ruang pori."
+            f"Pada contoh tanah mineral bertekstur kasar, tingginya fraksi pasir membuat butiran saling bersentuhan "
+            f"rapat sementara kandungan bahan organiknya relatif sedikit. Akibatnya, nilai bulk density cenderung "
+            f"lebih tinggi dan porositas totalnya lebih rendah dibanding tanah bertekstur sedang. Sebaliknya, "
+            f"perimbangan debu, liat, dan bahan organik pada tanah mineral sedang mendorong terbentuknya agregat "
+            f"yang lebih remah sehingga bobot isi menurun dan ruang pori melebar. Kecenderungan ini sesuai dengan "
+            f"bahasan {k1} mengenai pengaruh tekstur dan bahan organik terhadap struktur pori tanah."
         ),
         (
-            f"Karakteristik paling kontras ditemukan pada sampel tanah gambut yang memiliki nilai bulk density sangat "
-            f"rendah serta particle density yang jauh di bawah rata-rata tanah mineral akibat dominasi padatan organik "
-            f"berserat. Tingginya porositas total tanah gambut mengindikasikan kapasitas simpan air yang sangat besar "
-            f"dalam kondisi alami jenuh air, sebagaimana dijelaskan oleh {k2} mengenai struktur pori pada tanah kaya "
-            f"karbon organik. Namun demikian, porositas tinggi tersebut harus dikelola dengan menjaga muka air tanah agar "
-            f"tidak terjadi pemadatan dan oksidasi gambut."
+            f"Gambaran paling mencolok muncul pada contoh tanah gambut. Nilai bulk density tercatat amat rendah, "
+            f"begitu pula particle density yang berada jauh di bawah rata-rata tanah mineral karena dominasi padatan "
+            f"organik berserat. Porositas total yang besar menandakan kemampuan menyimpan air dalam jumlah tinggi "
+            f"saat kondisi alami jenuh, sejalan dengan penjelasan {k2} tentang sifat pori tanah kaya karbon organik. "
+            f"Meski begitu, tinggi muka air tanah tetap perlu dijaga agar gambut tidak memadat dan teroksidasi."
         ),
     ]
 
     extra_pemb, extra_kes = _build_data_specific_discussion(records, k0, k1, k2)
     pembahasan_paras.extend(extra_pemb)
     pembahasan_paras.append(
-        f"Secara keseluruhan, keterkaitan antara seluruh parameter sifat fisik tanah yang terukur pada praktikum ini "
-        f"memberikan dasar diagnostik bagi pengelolaan tata air dan kesuburan fisik lahan. Tanah dengan bulk density "
-        f"tinggi memerlukan penambahan amelioran organik untuk memperbaiki agregasi dan aerasi, sedangkan tanah gambut "
-        f"memerlukan konservasi kelembaban agar struktur seratnya tidak rusak {k0}."
+        f"Bila hasil seluruh pengujian tersebut dibaca secara utuh, sifat fisik tanah hasil praktikum dapat "
+        f"dijadikan dasar pertimbangan dalam mengatur tata air dan kesuburan lahan. Tanah dengan bulk density "
+        f"tinggi membutuhkan tambahan bahan organik untuk memperbaiki agregasi dan aerasi, sedangkan lahan "
+        f"gambut perlu dipertahankan kelembabannya supaya struktur seratnya tidak cepat rusak {k0}."
     )
 
     kesimpulan_list = [
-        f"Nilai kerapatan isi (bulk density), kerapatan partikel (particle density), dan porositas total bervariasi nyata antar jenis tanah, di mana tanah gambut memiliki kerapatan isi terendah dan porositas tertinggi dibanding tanah mineral ({obs_note}).",
-        f"Tingkat kandungan bahan organik dan komposisi fraksi mineral (pasir, debu, liat) menjadi faktor pengendali utama arsitektur pori, hantaran hidrolik, dan kemantapan agregat tanah sesuai literatur mutakhir {k0} dan {k1}.",
+        f"Nilai kerapatan isi (bulk density), kerapatan partikel (particle density), dan porositas total berbeda nyata antar jenis tanah, dengan tanah gambut mencatat kerapatan isi terendah dan porositas tertinggi dibanding tanah mineral ({obs_note}).",
+        f"Kandungan bahan organik serta perbandingan fraksi pasir, debu, dan liat mengendalikan susunan ruang pori, hantaran hidrolik, dan kemantapan agregat tanah sesuai hasil kajian {k0} dan {k1}.",
     ]
     kesimpulan_list.extend(extra_kes)
     kesimpulan_list.append(
-        "Penggabungan deskripsi lapangan dan analisis laboratorium terstandar memberikan diagnosis sifat fisik tanah yang akurat untuk rekomendasi pengelolaan lahan pertanian berkelanjutan."
+        "Paduan pengamatan profil lapangan dan pengujian laboratorium terstandar memberikan gambaran sifat fisik tanah yang jelas sebagai pegangan pengelolaan lahan pertanian berkelanjutan."
     )
 
     saran_text = (
-        "Pada praktikum selanjutnya disarankan untuk menjaga ketelitian saat penimbangan labu ukur dan pengeringan "
-        "oven agar tidak terjadi kehilangan massa partikel, serta melakukan pengukuran ulangan minimal dua kali pada "
-        "setiap titik lokasi sampel."
+        "Pada praktikum berikutnya, ketelitian saat menimbang labu ukur dan memindahkan contoh tanah kering oven "
+        "perlu lebih dijaga agar tidak ada partikel yang tercecer. Pengambilan minimal dua ulangan di setiap titik "
+        "pengamatan juga disarankan supaya variasi data antar sampel lebih mudah diperiksa."
     )
     lampiran_text = (
         "Lampiran berisi catatan perhitungan kasar kerapatan isi, kerapatan partikel, porositas tanah, serta "
@@ -903,18 +1144,18 @@ def _synthesize_structured_fallback(
     )
 
     return {
-        "latar_belakang_paragraphs": pend_paras,
+        "latar_belakang_paragraphs": _humanize_paragraphs(pend_paras),
         "tujuan_intro": "Tujuan dari praktikum ini adalah untuk mengetahui sifat fisik tanah baik di lapangan maupun analisis di laboratorium, meliputi:",
         "tujuan_list": tujuan_list,
-        "tinjauan_pustaka_paragraphs": tinjauan_paras,
+        "tinjauan_pustaka_paragraphs": _humanize_paragraphs(tinjauan_paras),
         "bahan_list": bahan_list,
         "alat_list": alat_list,
         "waktu_tempat_lapangan": f"Praktikum lapangan dilaksanakan pada bulan {request.waktu_lapangan} {request.tahun} bertempat di {request.lokasi_lapangan}.",
         "waktu_tempat_lab": f"Praktikum laboratorium dilaksanakan pada bulan {request.waktu_lab} {request.tahun} di {request.lokasi_lab}.",
         "prosedur_paragraphs": prosedur_paragraphs,
-        "pembahasan_paragraphs": pembahasan_paras,
-        "kesimpulan_list": kesimpulan_list,
-        "saran_text": saran_text,
+        "pembahasan_paragraphs": _humanize_paragraphs(pembahasan_paras),
+        "kesimpulan_list": _humanize_paragraphs(kesimpulan_list),
+        "saran_text": humanize_academic_prose(saran_text),
         "lampiran_text": lampiran_text,
     }
 
@@ -924,7 +1165,7 @@ def _synthesize_with_llm(
     refs: list[AcademicReference],
     llm_cfg: LLMConfig,
 ) -> dict[str, Any]:
-    """Use BYOK LLM to synthesize Indonesian academic chapters strictly grounded in live abstracts."""
+    """Use BYOK LLM to synthesize organic Indonesian academic chapters grounded in live abstracts."""
     fallback = _synthesize_structured_fallback(request, refs)
     parsed_obs = parse_soil_observations(request.data_pengamatan)
     refs_context = []
@@ -945,13 +1186,32 @@ def _synthesize_with_llm(
         )
 
     system_prompt = (
-        "Anda adalah penulis akademik ilmu tanah berbahasa Indonesia baku. "
-        "Kembalikan HANYA objek JSON valid tanpa markdown fence. "
-        "Gunakan HANYA sitasi persis seperti field `in_text_key` dari daftar referensi yang diberikan—JANGAN mengarang referensi atau tahun lain."
+        "Anda adalah mahasiswa sarjana praktikan Ilmu Tanah Indonesia yang sedang menuliskan sendiri laporan "
+        "akhir praktikum berdasarkan data pengamatan laboratorium dan rangkuman jurnal ilmiah yang benar-benar dibaca.\n\n"
+        "GAYA PENULISAN ORGANIK (WAJIB DIPATUHI):\n"
+        "1. Nada bahasa: akademis Bahasa Indonesia baku namun tetap lugas, mengalir alami, langsung ke pokok bahasan, "
+        "tidak kaku seperti terjemahan mesin, dan tidak bombastis.\n"
+        "2. Variasi ritme kalimat (burstiness): selingi kalimat pendek-langsung (8-14 kata) dengan kalimat analitis "
+        "menengah (16-26 kata). Variasikan panjang tiap paragraf antara 3-6 kalimat dan hindari pola paragraf yang "
+        "simetris atau seragam.\n"
+        "3. LARANGAN KERAS klise AI: JANGAN PERNAH memakai frasa 'tidak dapat dipungkiri', 'di era modern', "
+        "'sangat krusial', 'tak tergantikan', 'pada akhirnya,', 'penting untuk dicatat', 'dalam konteks ini,', "
+        "'secara keseluruhan dapat disimpulkan', tanda pisah panjang berlebih ('—'), maupun pembuka transisi berulang "
+        "('Selain itu,', 'Lebih lanjut,', 'Di sisi lain,') pada paragraf yang berurutan.\n"
+        "4. Variasi pengutipan: hindari pembuka kalimat sitasi yang identik antar paragraf (jangan mengulang pola "
+        "'Penelitian yang dipublikasikan dalam ... oleh ...' di setiap rujukan). Sisipkan sitasi secara alami di "
+        "berbagai posisi kalimat (awal bahasan, tengah perbandingan, atau akhir klaim), TETAPI wajib menulis token "
+        "`in_text_key` PERSIS apa adanya seperti '(Nama, 2023)' tanpa mengubah tanda kurung, ejaan, atau tahun.\n"
+        "5. Disiplin referensi: gunakan HANYA sitasi dari daftar `required_citations` yang diberikan dan pastikan "
+        "SEMUA sitasi tersebut muncul minimal sekali di teks. JANGAN mengarang referensi, penulis, atau tahun lain.\n"
+        "6. Format keluaran: kembalikan HANYA objek JSON valid tanpa markdown fence atau penjelasan tambahan."
     )
     user_prompt = json.dumps(
         {
-            "task": "Susun draf bagian isi laporan praktikum akademik dalam Bahasa Indonesia.",
+            "task": (
+                "Susun draf bagian isi laporan praktikum akademik dalam Bahasa Indonesia yang alami seperti "
+                "ketikan langsung mahasiswa praktikan Ilmu Tanah."
+            ),
             "judul_laporan": request.judul_laporan,
             "topik": request.topik_keywords,
             "data_pengamatan_raw": request.data_pengamatan,
@@ -964,8 +1224,8 @@ def _synthesize_with_llm(
             "required_citations": [r.in_text_key for r in refs],
             "references_with_abstracts": refs_context,
             "required_json_keys": [
-                "latar_belakang_paragraphs (list of 6-8 detailed paragraphs)",
-                "tinjauan_pustaka_paragraphs (list of 8-12 detailed paragraphs citing EVERY required_citations key)",
+                "latar_belakang_paragraphs (list of 6-8 natural paragraphs with varied sentence lengths)",
+                "tinjauan_pustaka_paragraphs (list of 8-12 organic literature-review paragraphs citing EVERY required_citations key with distinct openers)",
                 "pembahasan_paragraphs (list of 4-6 paragraphs analyzing data_pengamatan_terstruktur with citations)",
                 "kesimpulan_list (list of 3-5 concise conclusion strings covering observed parameters)",
                 "saran_text (string)",
@@ -973,25 +1233,36 @@ def _synthesize_with_llm(
         },
         ensure_ascii=False,
     )
-    raw = generate_text(user_prompt, system_prompt=system_prompt, config=llm_cfg, max_tokens=8192)
+    raw = generate_text(
+        user_prompt,
+        system_prompt=system_prompt,
+        config=llm_cfg,
+        max_tokens=8192,
+        temperature=0.65,
+    )
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.IGNORECASE)
     data = json.loads(cleaned)
 
     for key in ("latar_belakang_paragraphs", "tinjauan_pustaka_paragraphs", "pembahasan_paragraphs", "kesimpulan_list"):
         if isinstance(data.get(key), list) and data[key]:
-            fallback[key] = [str(x).strip() for x in data[key] if str(x).strip()]
+            fallback[key] = _humanize_paragraphs([str(x).strip() for x in data[key] if str(x).strip()])
     if isinstance(data.get("saran_text"), str) and data["saran_text"].strip():
-        fallback["saran_text"] = data["saran_text"].strip()
+        fallback["saran_text"] = humanize_academic_prose(data["saran_text"].strip())
 
-    fallback["latar_belakang_paragraphs"] = _pad_to_word_budget(
-        fallback["latar_belakang_paragraphs"],
-        max(720, request.min_pendahuluan_pages * WORDS_PER_A4_PAGE),
-        _synthesize_structured_fallback(request, refs)["latar_belakang_paragraphs"],
+    fallback_baseline = _synthesize_structured_fallback(request, refs)
+    fallback["latar_belakang_paragraphs"] = _humanize_paragraphs(
+        _pad_to_word_budget(
+            fallback["latar_belakang_paragraphs"],
+            max(720, request.min_pendahuluan_pages * WORDS_PER_A4_PAGE),
+            fallback_baseline["latar_belakang_paragraphs"],
+        )
     )
-    fallback["tinjauan_pustaka_paragraphs"] = _pad_to_word_budget(
-        fallback["tinjauan_pustaka_paragraphs"],
-        max(1100, request.min_tinjauan_pages * WORDS_PER_A4_PAGE),
-        _synthesize_structured_fallback(request, refs)["tinjauan_pustaka_paragraphs"],
+    fallback["tinjauan_pustaka_paragraphs"] = _humanize_paragraphs(
+        _pad_to_word_budget(
+            fallback["tinjauan_pustaka_paragraphs"],
+            max(1100, request.min_tinjauan_pages * WORDS_PER_A4_PAGE),
+            fallback_baseline["tinjauan_pustaka_paragraphs"],
+        )
     )
 
     all_prose = (
@@ -1002,15 +1273,15 @@ def _synthesize_with_llm(
     sync_check = verify_citation_sync(all_prose, refs)
     if sync_check.uncited_refs:
         missing_notes = []
-        for u_key in sync_check.uncited_refs:
+        for idx, u_key in enumerate(sync_check.uncited_refs):
             match_ref = next((r for r in refs if r.in_text_key == u_key), None)
             if match_ref:
+                abs_snip = _summarize_abstract_sentences(match_ref.abstract, 2)
                 missing_notes.append(
-                    f"Selain itu, kajian {u_key} dalam {match_ref.journal} memperkuat temuan terkait dinamika "
-                    f"sifat fisik tanah: {_summarize_abstract_sentences(match_ref.abstract, 2)}"
+                    _format_ref_review_paragraph(idx, match_ref, abs_snip, "")
                 )
         if missing_notes:
-            fallback["tinjauan_pustaka_paragraphs"].extend(missing_notes)
+            fallback["tinjauan_pustaka_paragraphs"].extend(_humanize_paragraphs(missing_notes))
 
     return fallback
 

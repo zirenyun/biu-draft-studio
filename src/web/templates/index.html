@@ -22,19 +22,26 @@
     </a>
     <div class="topbar-right">
       <span class="topbar-meta">OpenAlex + Crossref · A4 4-3-3-3</span>
+      <button type="button" class="tour-trigger-btn" id="btnStartTour" aria-haspopup="dialog">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+        </svg>
+        <span>Panduan Interaktif</span>
+      </button>
       <a class="nav-link" href="/admin">Admin</a>
     </div>
   </header>
 
   <main class="workspace">
     <section>
-      <div class="hero-head">
+      <div class="hero-head stagger-1">
         <h1 class="hero-title">Susun laporan rapi tanpa format manual</h1>
         <p class="hero-sub">Unggah foto catatan atau ketik data singkat, lalu unduh .docx A4 lengkap dengan jurnal ber-DOI nyata.</p>
       </div>
 
       <!-- Collapsible Onboarding & Google AI Studio Gemini API Key Guide -->
-      <details class="guide-box">
+      <details class="guide-box stagger-1">
         <summary class="guide-summary">
           <span>Tutorial singkat &amp; cara buat Gemini API Key gratis</span>
           <svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -49,6 +56,9 @@
               <li>Scan foto catatan data praktikum (atau ketik/tempel CSV) lalu koreksi jika ada sel berwarna kuning/merah.</li>
               <li>Klik <strong>Buat laporan .docx</strong> (atau <code>Ctrl+Enter</code>).</li>
             </ol>
+            <div style="margin-top:8px;">
+              <button type="button" class="preset-btn" id="btnStartTourGuide">Jalankan tur sorotan 4 langkah →</button>
+            </div>
           </div>
           <div class="guide-col">
             <h3>Membuat Gemini API Key gratis</h3>
@@ -61,7 +71,39 @@
         </div>
       </details>
 
-      <form id="draftForm" class="composer">
+      <!-- Live 4-Step Readiness Stepper -->
+      <nav class="readiness-bar stagger-2" id="readinessStepper" aria-label="Status kesiapan laporan">
+        <button type="button" class="readiness-step is-ready" data-step="format" data-target="dropZone">
+          <span class="step-num" aria-hidden="true">1</span>
+          <span class="step-copy">
+            <span class="step-name">Format PDF</span>
+            <span class="step-state" id="stepStateFormat">Template siap</span>
+          </span>
+        </button>
+        <button type="button" class="readiness-step is-ready" data-step="data" data-target="dataSection">
+          <span class="step-num" aria-hidden="true">2</span>
+          <span class="step-copy">
+            <span class="step-name">Data Hasil</span>
+            <span class="step-state" id="stepStateData">Data terisi</span>
+          </span>
+        </button>
+        <button type="button" class="readiness-step is-ready" data-step="methods" data-target="methodsBox">
+          <span class="step-num" aria-hidden="true">3</span>
+          <span class="step-copy">
+            <span class="step-name">Metode</span>
+            <span class="step-state" id="stepStateMethods">Standar 11 modul</span>
+          </span>
+        </button>
+        <button type="button" class="readiness-step is-ready" data-step="identity" data-target="identitySection">
+          <span class="step-num" aria-hidden="true">4</span>
+          <span class="step-copy">
+            <span class="step-name">Identitas</span>
+            <span class="step-state" id="stepStateIdentity">Lengkap</span>
+          </span>
+        </button>
+      </nav>
+
+      <form id="draftForm" class="composer stagger-3">
         {% if passcode_required %}
         <div class="field">
           <label class="field-label" for="app_passcode">Kode akses tester</label>
@@ -70,8 +112,14 @@
         {% endif %}
 
         <!-- Simplified 2-Mode BYOK Selector -->
-        <div class="mode-switch-box">
-          <span class="field-label">Mode penulisan &amp; scan foto</span>
+        <div class="mode-switch-box" id="modeSwitchBox">
+          <div class="label-with-tip">
+            <span class="field-label">Mode penulisan &amp; scan foto</span>
+            <span class="help-tip-wrap">
+              <button type="button" class="help-tip" aria-label="Bantuan mode penulisan" aria-expanded="false">?</button>
+              <span class="help-popover" role="tooltip">Mode Gratis Langsung bekerja tanpa API Key memakai sintesis abstrak ilmiah. Pakai AI Gemini (gratis via Gmail) mengaktifkan scan foto tabel otomatis dan narasi lebih detail.</span>
+            </span>
+          </div>
           <div class="mode-pills" role="group" aria-label="Pilih mode AI">
             <button type="button" class="mode-pill is-active" id="pillFree" data-mode="free">
               <strong>Gratis Langsung</strong>
@@ -93,7 +141,13 @@
 
         <div class="template-bar" id="dropZone">
           <div class="template-select-wrap">
-            <label class="field-label" for="template_stem">Panduan format</label>
+            <div class="label-with-tip">
+              <label class="field-label" for="template_stem">Panduan format</label>
+              <span class="help-tip-wrap">
+                <button type="button" class="help-tip" aria-label="Bantuan panduan format PDF" aria-expanded="false">?</button>
+                <span class="help-popover" role="tooltip">Pilih template siap pakai atau unggah file PDF panduan kampus Anda agar struktur bab, tabel, dan margin A4 4-3-3-3 ditiru otomatis.</span>
+              </span>
+            </div>
             <select id="template_stem" name="template_stem">
               <option value="">Gunakan file PDF unggahan baru</option>
               {% for tpl in templates_list %}
@@ -120,9 +174,15 @@
         </div>
 
         <!-- Observation Data + Photo Scan + Interactive Correction Table -->
-        <div class="field">
+        <div class="field" id="dataSection">
           <div class="data-head">
-            <label class="field-label" for="data_pengamatan" style="margin-bottom:0;">Data pengamatan (foto, tabel koreksi, atau teks/CSV)</label>
+            <div class="label-with-tip" style="margin-bottom:0;">
+              <label class="field-label" for="data_pengamatan" style="margin-bottom:0;">Data pengamatan (foto, tabel koreksi, atau teks/CSV)</label>
+              <span class="help-tip-wrap">
+                <button type="button" class="help-tip" aria-label="Bantuan scan foto dan data pengamatan" aria-expanded="false">?</button>
+                <span class="help-popover" role="tooltip">Potret tabel catatan praktikum untuk diekstrak ke tabel koreksi, atau ketik/tempel data CSV maupun teks per jenis tanah secara langsung.</span>
+              </span>
+            </div>
             <div class="photo-toolbar">
               <label class="btn btn-secondary btn-sm" for="photo_file">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -170,9 +230,16 @@
           </div>
 
           <textarea id="data_pengamatan" name="data_pengamatan" placeholder="Contoh: Tanah mineral kasar: BD 1.48, PD 2.65, Porositas 44.15, KA lapang 18.2, Kapasitas lapang 29.4, Pasir 68, Debu 20, Liat 12, Ks 8.4">Tanah mineral kasar: BD 1.48 g/cm3, PD 2.65 g/cm3, Porositas 44.15%; Tanah mineral sedang: BD 1.24 g/cm3, PD 2.61 g/cm3, Porositas 52.49%; Tanah gambut: BD 0.22 g/cm3, PD 1.45 g/cm3, Porositas 84.83%</textarea>
+          <div class="preset-bar">
+            <span class="action-hint">Baru pertama mencoba? Uji langsung dengan contoh data praktikum atau kosongkan.</span>
+            <div class="preset-actions">
+              <button type="button" class="preset-btn" id="btnPresetSample">Isi contoh data</button>
+              <button type="button" class="preset-btn" id="btnPresetReset">Reset</button>
+            </div>
+          </div>
         </div>
 
-        <div class="field-row-3">
+        <div class="field-row-3" id="identitySection">
           <div>
             <label class="field-label" for="nama">Nama lengkap</label>
             <input type="text" id="nama" name="nama" value="BUDI SANTOSO" required />
@@ -207,7 +274,13 @@
             <p class="action-hint">Kosongkan untuk memakai format standar 11 modul sesuai PDF panduan. Anda dapat mengunggah file <strong>.docx, .pdf, atau foto</strong> untuk diekstrak otomatis, atau menempel draf Bahan/Alat/Prosedur Kerja di bawah ini.</p>
 
             <div class="field">
-              <label class="field-label" for="methods_file">Unggah file metode (.docx, .pdf, atau foto)</label>
+              <div class="label-with-tip">
+                <label class="field-label" for="methods_file">Unggah file metode (.docx, .pdf, atau foto)</label>
+                <span class="help-tip-wrap">
+                  <button type="button" class="help-tip" aria-label="Bantuan unggah bahan dan prosedur kerja" aria-expanded="false">?</button>
+                  <span class="help-popover" role="tooltip">Unggah file .docx, .pdf, atau foto lembar Bahan &amp; Metode agar otomatis dipisahkan ke kolom di bawah. Kosongkan saja jika memakai standar 11 modul PDF.</span>
+                </span>
+              </div>
               <div class="action-row" style="margin-top:0;">
                 <input type="file" id="methods_file" name="methods_file" accept=".docx,.pdf,image/*" />
                 <button type="button" class="btn btn-secondary btn-sm" id="btnExtractMethods">Baca File Metode</button>
@@ -281,10 +354,16 @@
               <span>Izinkan cadangan terenkripsi (AES/Fernet) atas API Key saya untuk proteksi moderasi. Secara default hanya preview tersamar (<code>AIza...xxxx</code>) dan hash satu arah (HMAC-SHA256) yang dicatat.</span>
             </label>
 
-            <label class="consent-row" for="deep_read_oa">
+            <div class="consent-row">
               <input type="checkbox" id="deep_read_oa" name="deep_read_oa" value="true" checked />
-              <span><strong>Deep Read PDF Open Access:</strong> ekstrak bagian Metode &amp; Hasil dari maksimal 4 PDF OA secara paralel (matikan untuk mode cepat berbasis abstrak).</span>
-            </label>
+              <label for="deep_read_oa" style="cursor:pointer; flex:1;">
+                <strong>Deep Read PDF Open Access:</strong> ekstrak bagian Metode &amp; Hasil dari maksimal 4 PDF OA secara paralel (matikan untuk mode cepat berbasis abstrak).
+              </label>
+              <span class="help-tip-wrap is-align-right">
+                <button type="button" class="help-tip" aria-label="Bantuan Deep Read PDF Open Access" aria-expanded="false">?</button>
+                <span class="help-popover" role="tooltip">Mengunduh dan membaca bagian Metode &amp; Hasil dari jurnal Open Access secara paralel agar pembahasan lebih tajam. Matikan bila ingin proses lebih cepat.</span>
+              </span>
+            </div>
 
             <div class="field-row-3">
               <div>
@@ -328,7 +407,7 @@
           </div>
         </details>
 
-        <div class="action-row">
+        <div class="action-row" id="actionBar">
           <button type="submit" class="btn btn-primary" id="btnGenerate">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M12 3v12" />
@@ -343,7 +422,7 @@
       </form>
     </section>
 
-    <aside>
+    <aside class="stagger-4">
       <div class="status-strip" id="statusBanner">
         <span class="status-dot" aria-hidden="true"></span>
         <span id="statusText">Siap menyusun laporan dari panduan terpilih</span>
@@ -355,18 +434,29 @@
           <span class="sheet-spec">4-3-3-3 cm</span>
         </div>
 
-        <div class="a4-preview">
-          <p class="a4-title" id="prevTitle">LAPORAN AKHIR PRAKTIKUM FISIKA TANAH</p>
-          <div class="a4-emblem" aria-hidden="true">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <polygon points="12 2 19 21 12 17 5 21 12 2" />
-            </svg>
+        <div class="a4-stage">
+          <div class="a4-preview is-all-ready" id="a4PreviewSheet">
+            <div class="a4-ready-pill" id="a4ReadyPill">
+              <span class="a4-ready-dot" aria-hidden="true"></span>
+              <span id="a4ReadyText">4/4 bagian siap</span>
+            </div>
+            <p class="a4-title" id="prevTitle">LAPORAN AKHIR PRAKTIKUM FISIKA TANAH</p>
+            <div class="a4-emblem" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <polygon points="12 2 19 21 12 17 5 21 12 2" />
+              </svg>
+            </div>
+            <div class="a4-meta">
+              <strong id="prevName">BUDI SANTOSO</strong>
+              <span><span id="prevNim">2310512110001</span> · <span id="prevGroup">KELOMPOK 1</span></span>
+            </div>
+            <div class="a4-footer" id="prevFooter">Ilmu Tanah · 2026</div>
+            <div class="a4-draft-lines" aria-hidden="true">
+              <span class="a4-line l1"></span>
+              <span class="a4-line l2"></span>
+              <span class="a4-line l3"></span>
+            </div>
           </div>
-          <div class="a4-meta">
-            <strong id="prevName">BUDI SANTOSO</strong>
-            <span><span id="prevNim">2310512110001</span> · <span id="prevGroup">KELOMPOK 1</span></span>
-          </div>
-          <div class="a4-footer" id="prevFooter">Ilmu Tanah · 2026</div>
         </div>
 
         <div class="pipeline-steps" id="pipelineSteps">
@@ -418,6 +508,38 @@
   </main>
 
   <footer class="site-foot">DraftLab · Pure OOXML &amp; Live Academic Citation Studio</footer>
+
+  <!-- Interactive 4-Step Guided Tour Overlay -->
+  <div class="tour-overlay" id="tourOverlay" aria-hidden="true">
+    <div class="tour-backdrop" id="tourBackdrop"></div>
+    <div class="tour-spotlight" id="tourSpotlight"></div>
+    <div class="tour-card" id="tourCard" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourDesc">
+      <div class="tour-head">
+        <span class="tour-step-badge" id="tourStepCounter">1/4</span>
+        <button type="button" class="tour-close-icon" id="tourClose" aria-label="Tutup panduan">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <h3 class="tour-title" id="tourTitle">Pilih atau Unggah Format PDF</h3>
+      <p class="tour-desc" id="tourDesc"></p>
+      <div class="tour-foot">
+        <div class="tour-dots" id="tourDots" aria-hidden="true">
+          <span class="tour-dot is-active"></span>
+          <span class="tour-dot"></span>
+          <span class="tour-dot"></span>
+          <span class="tour-dot"></span>
+        </div>
+        <div class="tour-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="tourPrev">Sebelumnya</button>
+          <button type="button" class="btn btn-primary btn-sm" id="tourNext">Lanjut</button>
+        </div>
+      </div>
+      <div class="tour-kbd-hint">Tombol ← / → untuk berpindah · Esc untuk tutup</div>
+    </div>
+  </div>
 
   <script>
     const statusBanner = document.getElementById("statusBanner");
@@ -523,6 +645,7 @@
         if (vals.some((v) => v !== "")) csvLines.push(vals.join(","));
       }
       dataTextarea.value = csvLines.join("\n");
+      if (typeof updateReadiness === "function") updateReadiness();
     }
 
     function renderCorrectionTable() {
@@ -628,10 +751,12 @@
 
         if (data.columns && data.columns.length) tableColumns = data.columns;
         if (data.rows && data.rows.length) tableRows = data.rows;
+        photoScanned = true;
         renderCorrectionTable();
         if (data.mode !== "manual_assist" && data.formatted_csv) {
           dataTextarea.value = data.formatted_csv;
         }
+        updateReadiness();
         setBanner(
           data.needs_retake
             ? `Skor foto ${conf}% — cek sel sorotan atau klik Foto Ulang`
@@ -657,6 +782,12 @@
       statusBanner.className = "status-strip" + (kind ? " is-" + kind : "");
     }
 
+    function getActiveApiKey() {
+      return ((advApiKey && advApiKey.value) || (quickGeminiKey && quickGeminiKey.value) || "").trim();
+    }
+
+    let photoScanned = false;
+
     function syncPreview() {
       const title = document.getElementById("judul_laporan").value.trim() || "JUDUL LAPORAN";
       const nama = document.getElementById("nama").value.trim() || "NAMA MAHASISWA";
@@ -670,15 +801,111 @@
       document.getElementById("prevNim").textContent = nim;
       document.getElementById("prevGroup").textContent = grp.toUpperCase();
       document.getElementById("prevFooter").textContent = `${prodi} · ${yr}`;
+      updateReadiness();
     }
+
+    function updateReadiness() {
+      const tplVal = (document.getElementById("template_stem") || {}).value || "";
+      const hasPdf = Boolean(pdfInput && pdfInput.files && pdfInput.files.length);
+      const formatReady = Boolean(tplVal || hasPdf);
+
+      const dataVal = (dataTextarea && dataTextarea.value ? dataTextarea.value : "").trim();
+      const dataReady = Boolean(dataVal);
+
+      const mFile = document.getElementById("methods_file");
+      const hasCustomMethods = Boolean(
+        (mFile && mFile.files && mFile.files.length) ||
+        ((document.getElementById("bahan_custom") || {}).value || "").trim() ||
+        ((document.getElementById("alat_custom") || {}).value || "").trim() ||
+        ((document.getElementById("waktu_tempat_custom") || {}).value || "").trim() ||
+        ((document.getElementById("prosedur_custom") || {}).value || "").trim()
+      );
+      const methodsReady = true;
+
+      const namaOk = Boolean(((document.getElementById("nama") || {}).value || "").trim());
+      const nimOk = Boolean(((document.getElementById("nim") || {}).value || "").trim());
+      const grpOk = Boolean(((document.getElementById("kelompok") || {}).value || "").trim());
+      const identityReady = namaOk && nimOk && grpOk;
+
+      const states = [
+        {
+          step: "format",
+          ready: formatReady,
+          label: hasPdf ? "PDF dipilih" : tplVal ? "Template siap" : "Belum dipilih",
+        },
+        {
+          step: "data",
+          ready: dataReady,
+          label: !dataReady ? "Belum diisi" : photoScanned ? "Hasil scan foto" : "Data terisi",
+        },
+        {
+          step: "methods",
+          ready: methodsReady,
+          label: hasCustomMethods ? "Kustom diunggah" : "Standar 11 modul",
+        },
+        {
+          step: "identity",
+          ready: identityReady,
+          label: identityReady ? "Lengkap" : "Belum lengkap",
+        },
+      ];
+
+      let readyCount = 0;
+      states.forEach((item) => {
+        if (item.ready) readyCount += 1;
+        const btn = document.querySelector(`.readiness-step[data-step="${item.step}"]`);
+        if (!btn) return;
+        btn.classList.toggle("is-ready", item.ready);
+        btn.classList.toggle("is-pending", !item.ready);
+        const stateEl = btn.querySelector(".step-state");
+        if (stateEl) stateEl.textContent = item.label;
+      });
+
+      const pill = document.getElementById("a4ReadyPill");
+      const pillText = document.getElementById("a4ReadyText");
+      const a4Sheet = document.getElementById("a4PreviewSheet");
+      if (pill && pillText && a4Sheet) {
+        pillText.textContent = `${readyCount}/4 bagian siap`;
+        pill.classList.toggle("is-incomplete", readyCount < 4);
+        a4Sheet.classList.toggle("is-all-ready", readyCount === 4);
+      }
+    }
+
+    function jumpToSection(targetId) {
+      const target = document.getElementById(targetId);
+      if (!target) return;
+      if (target.tagName === "DETAILS" && !target.open) {
+        target.open = true;
+      }
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.classList.remove("is-section-highlight");
+      void target.offsetWidth;
+      target.classList.add("is-section-highlight");
+      setTimeout(() => target.classList.remove("is-section-highlight"), 950);
+    }
+
+    document.querySelectorAll(".readiness-step").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetId = btn.getAttribute("data-target");
+        if (targetId) jumpToSection(targetId);
+      });
+    });
 
     ["judul_laporan", "nama", "nim", "kelompok", "program_studi", "tahun"].forEach((id) => {
       document.getElementById(id).addEventListener("input", syncPreview);
+    });
+    ["template_stem", "data_pengamatan", "bahan_custom", "alat_custom", "waktu_tempat_custom", "prosedur_custom"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("input", updateReadiness);
+        el.addEventListener("change", updateReadiness);
+      }
     });
     syncPreview();
 
     pdfInput.addEventListener("change", () => {
       pdfFileName.textContent = pdfInput.files.length ? pdfInput.files[0].name : "Unggah PDF";
+      updateReadiness();
     });
 
     ["dragenter", "dragover"].forEach((ev) => {
@@ -702,6 +929,7 @@
         dt.items.add(files[0]);
         pdfInput.files = dt.files;
         pdfFileName.textContent = files[0].name;
+        updateReadiness();
         setBanner(`PDF siap dibongkar: ${files[0].name}`);
       } else {
         setBanner("Hanya file berformat .pdf yang didukung", "warn");
@@ -800,6 +1028,7 @@
           document.getElementById("waktu_tempat_custom").value = data.waktu_tempat_text || "";
           document.getElementById("prosedur_custom").value = data.prosedur_text || "";
           mStatus.textContent = `${data.notes || "Berhasil"} (${data.prosedur_sections_count || 0} sub-prosedur siap pakai).`;
+          updateReadiness();
           setBanner(`Metode berhasil diekstrak (${data.prosedur_sections_count} bagian prosedur). Silakan cek lalu buat laporan.`, "ok");
         } else {
           mStatus.textContent = data.notes || "Perlu input manual atau Gemini API Key.";
@@ -815,6 +1044,7 @@
     if (btnExtractMethods) btnExtractMethods.addEventListener("click", handleExtractMethodsFile);
     const methodsFileInput = document.getElementById("methods_file");
     if (methodsFileInput) methodsFileInput.addEventListener("change", () => {
+      updateReadiness();
       if (methodsFileInput.files.length) handleExtractMethodsFile();
     });
 
@@ -834,6 +1064,7 @@
         const sel = document.getElementById("template_stem");
         const opt = new Option(`${data.stem} (${data.total_pages} hal, ${data.table_count} tabel)`, data.stem, true, true);
         sel.add(opt, 1);
+        updateReadiness();
 
         receiptBlock.classList.add("is-visible");
         document.getElementById("metricsGrid").style.display = "none";
@@ -885,7 +1116,7 @@
       const btn = document.getElementById("btnGenerate");
       btn.disabled = true;
       setPipelineProgress(1);
-      setBanner("Menarik jurnal DOI dan menyusun laporan...");
+      setBanner("Menarik jurnal DOI dan menyusun laporan...", "working");
 
       const stepTimer1 = setTimeout(() => setPipelineProgress(2), 1800);
       const stepTimer2 = setTimeout(() => setPipelineProgress(3), 4200);
@@ -934,6 +1165,246 @@
         clearTimeout(stepTimer1);
         clearTimeout(stepTimer2);
         btn.disabled = false;
+      }
+    });
+
+    // 1-Click Sample Preset & Reset Helper
+    const SAMPLE_PRESET_TEXT =
+      "Tanah mineral kasar: BD 1.48 g/cm3, PD 2.65 g/cm3, Porositas 44.15%, KA lapang 16.8%, Kapasitas lapang 26.4%, Pasir 70%, Debu 18%, Liat 12%, Ks 8.4 cm/jam; " +
+      "Tanah mineral sedang: BD 1.24 g/cm3, PD 2.61 g/cm3, Porositas 52.49%, KA lapang 24.5%, Kapasitas lapang 36.2%, Pasir 38%, Debu 36%, Liat 26%, Ks 3.1 cm/jam; " +
+      "Tanah gambut: BD 0.22 g/cm3, PD 1.45 g/cm3, Porositas 84.83%, KA lapang 248.0%, Kapasitas lapang 392.0%, Von Post H5, Serat 46%, Abu 6.4%";
+
+    const SAMPLE_PRESET_ROWS = [
+      { jenis_tanah: { value: "Tanah mineral kasar", confidence: 1.0 }, bd: { value: "1.48", confidence: 1.0 }, pd: { value: "2.65", confidence: 1.0 }, porositas: { value: "44.15", confidence: 1.0 }, ka_lapang: { value: "16.8", confidence: 1.0 }, ka_kapasitas_lapang: { value: "26.4", confidence: 1.0 }, pasir: { value: "70", confidence: 1.0 }, debu: { value: "18", confidence: 1.0 }, liat: { value: "12", confidence: 1.0 }, ks: { value: "8.4", confidence: 1.0 } },
+      { jenis_tanah: { value: "Tanah mineral sedang", confidence: 1.0 }, bd: { value: "1.24", confidence: 1.0 }, pd: { value: "2.61", confidence: 1.0 }, porositas: { value: "52.49", confidence: 1.0 }, ka_lapang: { value: "24.5", confidence: 1.0 }, ka_kapasitas_lapang: { value: "36.2", confidence: 1.0 }, pasir: { value: "38", confidence: 1.0 }, debu: { value: "36", confidence: 1.0 }, liat: { value: "26", confidence: 1.0 }, ks: { value: "3.1", confidence: 1.0 } },
+      { jenis_tanah: { value: "Tanah gambut", confidence: 1.0 }, bd: { value: "0.22", confidence: 1.0 }, pd: { value: "1.45", confidence: 1.0 }, porositas: { value: "84.83", confidence: 1.0 }, ka_lapang: { value: "248.0", confidence: 1.0 }, ka_kapasitas_lapang: { value: "392.0", confidence: 1.0 }, von_post: { value: "H5", confidence: 1.0 }, kadar_serat: { value: "46", confidence: 1.0 }, kadar_abu: { value: "6.4", confidence: 1.0 } },
+    ];
+
+    const btnPresetSample = document.getElementById("btnPresetSample");
+    if (btnPresetSample) {
+      btnPresetSample.addEventListener("click", () => {
+        photoScanned = false;
+        dataTextarea.value = SAMPLE_PRESET_TEXT;
+        tableColumns = DEFAULT_COLS;
+        tableRows = SAMPLE_PRESET_ROWS.map((row) => ({ ...row }));
+        if (scanPanel.classList.contains("is-visible")) renderCorrectionTable();
+        updateReadiness();
+        setBanner("Contoh data pengamatan lengkap siap diuji.", "ok");
+      });
+    }
+
+    const btnPresetReset = document.getElementById("btnPresetReset");
+    if (btnPresetReset) {
+      btnPresetReset.addEventListener("click", () => {
+        photoScanned = false;
+        dataTextarea.value = "";
+        tableRows = [{ jenis_tanah: { value: "", confidence: 1.0 } }];
+        if (scanPanel.classList.contains("is-visible")) renderCorrectionTable();
+        updateReadiness();
+        setBanner("Kotak data pengamatan dikosongkan. Silakan scan foto atau ketik data Anda.");
+        dataTextarea.focus();
+      });
+    }
+
+    // Contextual Inline Help Tooltips (?)
+    function closeAllHelpTips() {
+      document.querySelectorAll(".help-tip-wrap.is-open").forEach((wrap) => {
+        wrap.classList.remove("is-open");
+        const btn = wrap.querySelector(".help-tip");
+        if (btn) btn.setAttribute("aria-expanded", "false");
+      });
+    }
+
+    document.querySelectorAll(".help-tip").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const wrap = btn.closest(".help-tip-wrap");
+        if (!wrap) return;
+        const willOpen = !wrap.classList.contains("is-open");
+        closeAllHelpTips();
+        if (willOpen) {
+          const rect = wrap.getBoundingClientRect();
+          wrap.classList.toggle("is-align-right", rect.left > window.innerWidth - 290);
+          wrap.classList.add("is-open");
+          btn.setAttribute("aria-expanded", "true");
+        }
+      });
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".help-tip-wrap")) closeAllHelpTips();
+    });
+
+    // Interactive 4-Step Guided Tour (Spotlight Coachmark Overlay)
+    const TOUR_STEPS = [
+      {
+        targetId: "dropZone",
+        title: "Pilih atau Unggah Format PDF",
+        desc: "Gunakan template yang sudah tersedia atau unggah/seret PDF panduan praktikum Anda. Struktur bab, tabel, dan margin A4 4-3-3-3 diterapkan otomatis.",
+      },
+      {
+        targetId: "dataSection",
+        title: "Scan Foto atau Isi Data Pengamatan",
+        desc: "Klik Scan Foto Data untuk memotret lembar catatan, periksa angka lewat Tabel Koreksi, atau gunakan tombol Isi contoh data untuk uji cepat.",
+      },
+      {
+        targetId: "methodsBox",
+        title: "Opsional: File Metode DOCX / PDF / Foto",
+        desc: "Secara default DraftLab memakai 11 modul standar sesuai PDF. Buka bagian ini jika ingin mengunggah file .docx, .pdf, atau foto Bahan & Prosedur kustom.",
+      },
+      {
+        targetId: "modeSwitchBox",
+        title: "Mode Gratis vs Gemini & Buat Laporan",
+        desc: "Pilih Gratis Langsung tanpa API Key atau tempel Gemini API Key gratis via Gmail untuk scan foto otomatis. Setelah itu klik Buat laporan .docx (atau tekan Ctrl+Enter).",
+      },
+    ];
+
+    const tourOverlay = document.getElementById("tourOverlay");
+    const tourBackdrop = document.getElementById("tourBackdrop");
+    const tourSpotlight = document.getElementById("tourSpotlight");
+    const tourCard = document.getElementById("tourCard");
+    const tourStepCounter = document.getElementById("tourStepCounter");
+    const tourTitle = document.getElementById("tourTitle");
+    const tourDesc = document.getElementById("tourDesc");
+    const tourDots = document.getElementById("tourDots");
+    const tourPrev = document.getElementById("tourPrev");
+    const tourNext = document.getElementById("tourNext");
+    const tourClose = document.getElementById("tourClose");
+
+    let tourIndex = 0;
+    let tourActive = false;
+    let tourRaf = null;
+
+    function positionTour() {
+      if (!tourActive) return;
+      const step = TOUR_STEPS[tourIndex];
+      const target = document.getElementById(step.targetId);
+      if (!target) return;
+
+      const rect = target.getBoundingClientRect();
+      const pad = 8;
+      const left = Math.max(8, rect.left - pad);
+      const top = Math.max(8, rect.top - pad);
+      const width = Math.min(window.innerWidth - 16, rect.width + pad * 2);
+      const height = Math.min(window.innerHeight - 16, rect.height + pad * 2);
+
+      tourSpotlight.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+      tourSpotlight.style.width = `${width}px`;
+      tourSpotlight.style.height = `${height}px`;
+
+      if (window.innerWidth > 768) {
+        const cardW = 340;
+        const cardH = tourCard.offsetHeight || 210;
+        const preferBelow = rect.bottom + pad + 14 + cardH < window.innerHeight - 12;
+        const cardTop = preferBelow
+          ? rect.bottom + pad + 14
+          : Math.max(16, rect.top - pad - 14 - cardH);
+        const cardLeft = Math.min(
+          Math.max(16, rect.left),
+          window.innerWidth - cardW - 16
+        );
+        tourCard.style.top = `${cardTop}px`;
+        tourCard.style.left = `${cardLeft}px`;
+        tourCard.style.right = "auto";
+        tourCard.style.bottom = "auto";
+      }
+    }
+
+    function renderTourStep() {
+      const step = TOUR_STEPS[tourIndex];
+      const target = document.getElementById(step.targetId);
+      tourStepCounter.textContent = `${tourIndex + 1}/${TOUR_STEPS.length}`;
+      tourTitle.textContent = step.title;
+      tourDesc.textContent = step.desc;
+
+      Array.from(tourDots.children).forEach((dot, idx) => {
+        dot.classList.toggle("is-active", idx === tourIndex);
+      });
+
+      tourPrev.disabled = tourIndex === 0;
+      tourNext.textContent = tourIndex === TOUR_STEPS.length - 1 ? "Selesai" : "Lanjut";
+
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(() => positionTour(), 240);
+      }
+      positionTour();
+    }
+
+    function openTour(startIdx = 0) {
+      closeAllHelpTips();
+      tourIndex = startIdx;
+      tourActive = true;
+      tourOverlay.classList.add("is-open");
+      tourOverlay.setAttribute("aria-hidden", "false");
+      renderTourStep();
+      tourNext.focus();
+    }
+
+    function closeTour() {
+      tourActive = false;
+      tourOverlay.classList.remove("is-open");
+      tourOverlay.setAttribute("aria-hidden", "true");
+    }
+
+    function scheduleTourPosition() {
+      if (!tourActive) return;
+      if (tourRaf) cancelAnimationFrame(tourRaf);
+      tourRaf = requestAnimationFrame(positionTour);
+    }
+
+    const btnStartTour = document.getElementById("btnStartTour");
+    if (btnStartTour) btnStartTour.addEventListener("click", () => openTour(0));
+    const btnStartTourGuide = document.getElementById("btnStartTourGuide");
+    if (btnStartTourGuide) btnStartTourGuide.addEventListener("click", () => openTour(0));
+
+    tourPrev.addEventListener("click", () => {
+      if (tourIndex > 0) {
+        tourIndex -= 1;
+        renderTourStep();
+      }
+    });
+
+    tourNext.addEventListener("click", () => {
+      if (tourIndex < TOUR_STEPS.length - 1) {
+        tourIndex += 1;
+        renderTourStep();
+      } else {
+        closeTour();
+      }
+    });
+
+    tourClose.addEventListener("click", closeTour);
+    tourBackdrop.addEventListener("click", closeTour);
+
+    window.addEventListener("resize", scheduleTourPosition);
+    window.addEventListener("scroll", scheduleTourPosition, { passive: true });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeAllHelpTips();
+        if (tourActive) {
+          e.preventDefault();
+          closeTour();
+        }
+        return;
+      }
+      if (!tourActive) return;
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (tourIndex < TOUR_STEPS.length - 1) {
+          tourIndex += 1;
+          renderTourStep();
+        } else {
+          closeTour();
+        }
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (tourIndex > 0) {
+          tourIndex -= 1;
+          renderTourStep();
+        }
       }
     });
   </script>
