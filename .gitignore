@@ -1,0 +1,25 @@
+# Local Python & Drive-D isolation caches
+.venv/
+.pip-cache/
+.tmp/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+
+# Generated draft outputs (kept ephemeral / cleaned after 2 hours)
+outputs/*.docx
+!outputs/.gitkeep
+
+# Uploaded user PDFs, generated templates, and extracted assets
+samples/*.pdf
+templates_out/*
+assets/*
+
+# Keep default FISTAN sample, pure templates, and ULM logo ready out of the box
+!samples/FORMAT LAPORAN AKHIR FISTAN.pdf
+!templates_out/FORMAT_FISTAN_HUMAN.docx
+!templates_out/FORMAT_FISTAN_JINJA.docx
+!templates_out/FORMAT_FISTAN_profile.json
+!assets/FORMAT_FISTAN_logo.jpeg

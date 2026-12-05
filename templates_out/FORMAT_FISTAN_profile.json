@@ -1,0 +1,455 @@
+{
+  "source_pdf": "D:\\tools\\biu\\samples\\FORMAT LAPORAN AKHIR FISTAN.pdf",
+  "slug": "FORMAT_FISTAN",
+  "mode": "fistan_academic",
+  "total_pages": 12,
+  "paper_anomalies": [
+    "Page 7: Letter (21.59 x 27.94 cm)",
+    "Page 8: Letter (21.59 x 27.94 cm)"
+  ],
+  "stripped_callout_count": 12,
+  "catatan_tambahan_stripped": true,
+  "typography": {
+    "primary_font": "Times New Roman",
+    "title_size_pt": 14.0,
+    "body_size_pt": 12.0,
+    "heading_all_caps": true
+  },
+  "rules": {
+    "paper_size": "A4",
+    "margin_left_cm": 4.0,
+    "margin_top_cm": 3.0,
+    "margin_right_cm": 3.0,
+    "margin_bottom_cm": 3.0,
+    "heading_to_subheading_spacing": 3.0,
+    "body_line_spacing": 1.5,
+    "bib_intra_spacing": 1.0,
+    "bib_inter_spacing": 1.5,
+    "min_pendahuluan_pages": 2,
+    "min_tinjauan_pages": 3,
+    "min_references": 5,
+    "max_reference_age_years": 10,
+    "cover_logo_width_cm": 4.0,
+    "cover_logo_height_cm": 4.0
+  },
+  "logo": {
+    "path": "D:\\tools\\biu\\assets\\FORMAT_FISTAN_logo.jpeg",
+    "width_cm": 4.0,
+    "height_cm": 4.0,
+    "page_number": 1
+  },
+  "cover_title_lines": [
+    "LAPORAN AKHIR PRAKTIKUM",
+    "FISIKA TANAH"
+  ],
+  "cover_institution_lines": [
+    "PROGRAM STUDI ILMU TANAH",
+    "FAKULTAS PERTANIAN",
+    "UNIVERSITAS LAMBUNG MANGKURAT",
+    "BANJARBARU"
+  ],
+  "pengesahan_statement": "Dengan ini menyatakan telah menyelesaikan seluruh praktikum Fisika Tanah sebagai syarat untuk mengikuti Ujian Praktikum Fisika Tanah dan memperoleh nilai akhir mata kuliah Fisika Tanah pada Program Studi Ilmu Tanah Fakultas Pertanian Universitas Lambung Mangkurat.",
+  "toc_items": [
+    {
+      "title": "DAFTAR ISI",
+      "page_ref": "i",
+      "level": 1
+    },
+    {
+      "title": "DAFTAR TABEL",
+      "page_ref": "ii",
+      "level": 1
+    },
+    {
+      "title": "PENDAHULUAN",
+      "page_ref": "1",
+      "level": 1
+    },
+    {
+      "title": "Latar Belakang",
+      "page_ref": "1",
+      "level": 2
+    },
+    {
+      "title": "Tujuan",
+      "page_ref": "2",
+      "level": 2
+    },
+    {
+      "title": "TINJAUAN PUSTAKA",
+      "page_ref": "4",
+      "level": 1
+    },
+    {
+      "title": "BAHAN DAN METODE",
+      "page_ref": "9",
+      "level": 1
+    },
+    {
+      "title": "Bahan dan Alat",
+      "page_ref": "9",
+      "level": 2
+    },
+    {
+      "title": "Bahan",
+      "page_ref": "9",
+      "level": 3
+    },
+    {
+      "title": "Alat",
+      "page_ref": "9",
+      "level": 3
+    },
+    {
+      "title": "Waktu dan Tempat",
+      "page_ref": "11",
+      "level": 2
+    },
+    {
+      "title": "Prosedur Kerja",
+      "page_ref": "11",
+      "level": 2
+    },
+    {
+      "title": "HASIL DAN PEMBAHASAN",
+      "page_ref": "19",
+      "level": 1
+    },
+    {
+      "title": "Hasil",
+      "page_ref": "19",
+      "level": 2
+    },
+    {
+      "title": "Pembahasan",
+      "page_ref": "23",
+      "level": 2
+    },
+    {
+      "title": "KESIMPULAN DAN SARAN",
+      "page_ref": "27",
+      "level": 1
+    },
+    {
+      "title": "Kesimpulan",
+      "page_ref": "27",
+      "level": 2
+    },
+    {
+      "title": "Saran",
+      "page_ref": "27",
+      "level": 2
+    },
+    {
+      "title": "DAFTAR PUSTAKA",
+      "page_ref": "",
+      "level": 1
+    },
+    {
+      "title": "LAMPIRAN",
+      "page_ref": "",
+      "level": 1
+    }
+  ],
+  "table_specs": [
+    {
+      "number": 1,
+      "title": "Hasil pengamatan sifat fisik tanah mineral di lapangan",
+      "page_ref": "18",
+      "italic_terms": [],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 2,
+      "title": "Hasil pengamatan tingkat dekomposisi tanah organik di lapangan",
+      "page_ref": "19",
+      "italic_terms": [],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 3,
+      "title": "Hasil pengamatan tingkat dekomposisi tanah organik di lapangan dengan metoda von post",
+      "page_ref": "19",
+      "italic_terms": [
+        "von post"
+      ],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 4,
+      "title": "Hasil pengamatan analisis penetapan kerapatan partikel/butiran tanah ( particle density )",
+      "page_ref": "19",
+      "italic_terms": [
+        "particle density"
+      ],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 5,
+      "title": "Hasil pengamatan penetapan kerapatan isi ( bulk density )",
+      "page_ref": "20",
+      "italic_terms": [
+        "bulk density"
+      ],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 6,
+      "title": "Hasil pengamatan analisis penetapan porositas tanah",
+      "page_ref": "20",
+      "italic_terms": [],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 7,
+      "title": "Hasil pengamatan analisis penetapan kadar air tanah lapangan dan kadar air kapasitas lapang secara gravimetrik",
+      "page_ref": "20",
+      "italic_terms": [],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 8,
+      "title": "Hasil pengamatan analisa tekstur dengan metoda pipet",
+      "page_ref": "20",
+      "italic_terms": [],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 9,
+      "title": "Hasil pengamatan penetapan hantaran hidrolik tanah dalam keadaan jenuh",
+      "page_ref": "21",
+      "italic_terms": [],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 10,
+      "title": "Hasil pengamatan analisis penetapan hantaran hidrolik pada masing-masing tanah",
+      "page_ref": "21",
+      "italic_terms": [],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 11,
+      "title": "Hasil pengamatan analisis penetapan kemantapan agregat tanah dengan metode elutriasi dari sekara dan brunner",
+      "page_ref": "22",
+      "italic_terms": [],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 12,
+      "title": "Hasil pengamatan analisis penetapan kemantapan agregat tanah dengan metode emerson",
+      "page_ref": "22",
+      "italic_terms": [],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 13,
+      "title": "Hasil pengamatan analisis penetapan tingkat dekomposisi tanah organik",
+      "page_ref": "22",
+      "italic_terms": [],
+      "headers": [],
+      "rows": []
+    },
+    {
+      "number": 14,
+      "title": "Hasil pengamatan penetapan kadar serat tanah organik",
+      "page_ref": "22",
+      "italic_terms": [],
+      "headers": [],
+      "rows": []
+    }
+  ],
+  "tujuan_items": [
+    "Analisa fisika tanah di lapangan",
+    "Penetapan kerapatan partikel/butiran tanah (particle density)",
+    "Penetapan kerapatan isi (bulk density)",
+    "Penetapan porositas tanah",
+    "Penetapan kadar air kapasitas lapang secara gravimetrik",
+    "Analisa tekstur dengan metode pipet",
+    "Penetapan hantaran hidrolik tanah dalam keadaan jenuh",
+    "Penetapan kemantapan agregat tanah dengan metode elutriasi dari Sekara dan Brunner",
+    "Penetapan kemantapan agregat tanah dengan metode Emerson",
+    "Penetapan tingkat dekomposisi tanah organik",
+    "Penetapan kadar serat tanah organik"
+  ],
+  "bahan_items": [
+    "Sampel tanah (tanah mineral bertekstur kasar, tanah mineral bertekstur sedang, dan tanah gambut).",
+    "Kertas label dan plastik sampel.",
+    "Larutan H2O2 30% dan akuades."
+  ],
+  "alat_items": [
+    "Ring sampel dan bor tanah.",
+    "Cangkul, sekop, dan pisau lapang.",
+    "Spidol tahan air, timbangan analitik, labu ukur 100 ml, dan oven."
+  ],
+  "prosedur_sections": [
+    "Prosedur kerja lapangan",
+    "Prosedur kerja analisis penetapan kerapatan partikel tanah (particle density)",
+    "Prosedur kerja analisis penetapan kerapatan isi tanah (bulk density)",
+    "Prosedur kerja analisis penetapan porositas dan kadar air tanah",
+    "Prosedur kerja analisis tekstur, hantaran hidrolik, kemantapan agregat, dan tanah organik"
+  ],
+  "generic_sections": [],
+  "page_audits": [
+    {
+      "page_number": 1,
+      "width_pt": 595.4000244140625,
+      "height_pt": 842.0,
+      "width_cm": 21.0,
+      "height_cm": 29.7,
+      "paper_label": "A4",
+      "image_count": 1,
+      "drawing_count": 15,
+      "stripped_callouts": [
+        "Jarak 3 cm",
+        "Spasi 1,0",
+        "Lambang ULM Terbaru, ukuran 4 x 4 cm diletakkan di tengah- tengah tulisan",
+        "Jarak Oleh – Kelompok = 1,5 Spasi Nama dan Kelompok menggunakan huruf kapital se",
+        "Jenis tulisan Times New Roman Ukuran 14 Bold",
+        "Jarak 3 cm",
+        "Spasi 1,0",
+        "Jarak 4 cm"
+      ]
+    },
+    {
+      "page_number": 2,
+      "width_pt": 595.4000244140625,
+      "height_pt": 842.0,
+      "width_cm": 21.0,
+      "height_cm": 29.7,
+      "paper_label": "A4",
+      "image_count": 0,
+      "drawing_count": 5,
+      "stripped_callouts": [
+        "Spasi 3,0"
+      ]
+    },
+    {
+      "page_number": 3,
+      "width_pt": 595.4000244140625,
+      "height_pt": 842.0,
+      "width_cm": 21.0,
+      "height_cm": 29.7,
+      "paper_label": "A4",
+      "image_count": 0,
+      "drawing_count": 0,
+      "stripped_callouts": []
+    },
+    {
+      "page_number": 4,
+      "width_pt": 595.4000244140625,
+      "height_pt": 842.0,
+      "width_cm": 21.0,
+      "height_cm": 29.7,
+      "paper_label": "A4",
+      "image_count": 0,
+      "drawing_count": 0,
+      "stripped_callouts": []
+    },
+    {
+      "page_number": 5,
+      "width_pt": 595.4000244140625,
+      "height_pt": 842.0,
+      "width_cm": 21.0,
+      "height_cm": 29.7,
+      "paper_label": "A4",
+      "image_count": 0,
+      "drawing_count": 0,
+      "stripped_callouts": []
+    },
+    {
+      "page_number": 6,
+      "width_pt": 595.4000244140625,
+      "height_pt": 842.0,
+      "width_cm": 21.0,
+      "height_cm": 29.7,
+      "paper_label": "A4",
+      "image_count": 0,
+      "drawing_count": 0,
+      "stripped_callouts": []
+    },
+    {
+      "page_number": 7,
+      "width_pt": 612.0,
+      "height_pt": 792.0,
+      "width_cm": 21.59,
+      "height_cm": 27.94,
+      "paper_label": "Letter",
+      "image_count": 0,
+      "drawing_count": 14,
+      "stripped_callouts": []
+    },
+    {
+      "page_number": 8,
+      "width_pt": 612.0,
+      "height_pt": 792.0,
+      "width_cm": 21.59,
+      "height_cm": 27.94,
+      "paper_label": "Letter",
+      "image_count": 0,
+      "drawing_count": 0,
+      "stripped_callouts": []
+    },
+    {
+      "page_number": 9,
+      "width_pt": 595.4000244140625,
+      "height_pt": 842.0,
+      "width_cm": 21.0,
+      "height_cm": 29.7,
+      "paper_label": "A4",
+      "image_count": 0,
+      "drawing_count": 0,
+      "stripped_callouts": []
+    },
+    {
+      "page_number": 10,
+      "width_pt": 595.4000244140625,
+      "height_pt": 842.0,
+      "width_cm": 21.0,
+      "height_cm": 29.7,
+      "paper_label": "A4",
+      "image_count": 0,
+      "drawing_count": 0,
+      "stripped_callouts": []
+    },
+    {
+      "page_number": 11,
+      "width_pt": 595.4000244140625,
+      "height_pt": 842.0,
+      "width_cm": 21.0,
+      "height_cm": 29.7,
+      "paper_label": "A4",
+      "image_count": 0,
+      "drawing_count": 4,
+      "stripped_callouts": [
+        "Spasi 1,0",
+        "Spasi 1,5"
+      ]
+    },
+    {
+      "page_number": 12,
+      "width_pt": 595.4000244140625,
+      "height_pt": 842.0,
+      "width_cm": 21.0,
+      "height_cm": 29.7,
+      "paper_label": "A4",
+      "image_count": 0,
+      "drawing_count": 0,
+      "stripped_callouts": [
+        "Catatan Tambahan (entire instruction page parsed & stripped)"
+      ]
+    }
+  ]
+}

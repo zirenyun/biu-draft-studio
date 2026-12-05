@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BIU Draft Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="8" y1="13" x2="16" y2="13" />
+        <line x1="8" y1="17" x2="13" y2="17" />
+      </svg>
+      <span class="brand-name">BIU Draft Studio</span>
+    </a>
+    <span class="topbar-meta">OpenAlex + Crossref · A4 4-3-3-3</span>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Blackbox Composer -->
+    <section>
+      <div class="hero-head">
+        <h1 class="hero-title">Tulis laporan akhir tanpa merapikan format manual</h1>
+        <p class="hero-sub">Pilih panduan PDF, masukkan topik dan data singkat, lalu unduh .docx siap cetak lengkap dengan kutipan jurnal ber-DOI nyata.</p>
+      </div>
+
+      <form id="draftForm" class="composer">
+        {% if passcode_required %}
+        <div class="field">
+          <label class="field-label" for="app_passcode">Kode akses tester (APP_PASSCODE)</label>
+          <input type="password" id="app_passcode" name="passcode" placeholder="Masukkan kode akses dari pemilik..." autocomplete="off" required />
+        </div>
+        {% endif %}
+
+        <!-- Template Selector + Dropzone -->
+        <div class="template-bar" id="dropZone">
+          <div class="template-select-wrap">
+            <label class="field-label" for="template_stem">Panduan format</label>
+            <select id="template_stem" name="template_stem">
+              <option value="">Gunakan file PDF unggahan baru</option>
+              {% for tpl in templates_list %}
+              <option value="{{ tpl.stem }}" {% if loop.first %}selected{% endif %}>
+                {{ tpl.stem }} ({{ tpl.total_pages }} hal, {{ tpl.table_count }} tabel)
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <label class="drop-trigger" for="pdf_file" title="Unggah atau seret PDF panduan format">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            <span id="pdfFileName">Unggah PDF baru</span>
+            <input type="file" id="pdf_file" name="pdf_file" accept=".pdf" />
+          </label>
+        </div>
+
+        <!-- Essential 3 Inputs -->
+        <div class="field">
+          <label class="field-label" for="judul_laporan">Judul laporan</label>
+          <input class="input-hero" type="text" id="judul_laporan" name="judul_laporan" value="LAPORAN AKHIR PRAKTIKUM FISIKA TANAH" required />
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="data_pengamatan">Data pengamatan singkat (teks bebas atau tempel CSV)</label>
+          <textarea id="data_pengamatan" name="data_pengamatan" placeholder="Contoh: Tanah mineral kasar: BD 1.48, PD 2.65, Porositas 44.15, KA lapang 18.2, Kapasitas lapang 29.4, Pasir 68, Debu 20, Liat 12, Ks 8.4; Tanah gambut: BD 0.22, PD 1.45, von Post H4, Kadar serat 55%">Tanah mineral kasar: BD 1.48 g/cm3, PD 2.65 g/cm3, Porositas 44.15%; Tanah mineral sedang: BD 1.24 g/cm3, PD 2.61 g/cm3, Porositas 52.49%; Tanah gambut: BD 0.22 g/cm3, PD 1.45 g/cm3, Porositas 84.83%</textarea>
+        </div>
+
+        <div class="field-row-3">
+          <div>
+            <label class="field-label" for="nama">Nama lengkap</label>
+            <input type="text" id="nama" name="nama" value="BUDI SANTOSO" required />
+          </div>
+          <div>
+            <label class="field-label" for="nim">NIM</label>
+            <input type="text" id="nim" name="nim" value="2310512110001" required />
+          </div>
+          <div>
+            <label class="field-label" for="kelompok">Kelompok</label>
+            <input type="text" id="kelompok" name="kelompok" value="KELOMPOK 1" required />
+          </div>
+        </div>
+
+        <!-- Collapsed Advanced Options -->
+        <details class="advanced-box" id="advancedBox">
+          <summary class="advanced-summary">
+            <span class="summary-left">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" y1="21" x2="4" y2="14" />
+                <line x1="4" y1="10" x2="4" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12" y2="3" />
+                <line x1="20" y1="21" x2="20" y2="16" />
+                <line x1="20" y1="12" x2="20" y2="3" />
+                <line x1="1" y1="14" x2="7" y2="14" />
+                <line x1="9" y1="8" x2="15" y2="8" />
+                <line x1="17" y1="16" x2="23" y2="16" />
+              </svg>
+              <span>Opsi lanjutan · API Key BYOK, kata kunci jurnal &amp; identitas</span>
+            </span>
+            <svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </summary>
+
+          <div class="advanced-inner">
+            <div class="field">
+              <label class="field-label" for="topik_keywords">Kata kunci pencarian jurnal</label>
+              <input type="text" id="topik_keywords" name="topik_keywords" value="soil bulk density, particle density, soil porosity" required />
+            </div>
+
+            <div class="field-row-2">
+              <div>
+                <label class="field-label" for="llm_provider">Provider LLM</label>
+                <select id="llm_provider" name="llm_provider">
+                  <option value="gemini" selected>Gemini API</option>
+                  <option value="openai">OpenAI-compatible</option>
+                  <option value="groq">Groq</option>
+                  <option value="fallback">Tanpa API Key (Sintesis Abstrak Live)</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="api_key">API Key (opsional)</label>
+                <input type="password" id="api_key" name="api_key" placeholder="Kosongkan untuk .env atau fallback" autocomplete="off" />
+              </div>
+            </div>
+
+            <div class="field-row-3">
+              <div>
+                <label class="field-label" for="llm_model">Model</label>
+                <input type="text" id="llm_model" name="llm_model" placeholder="Otomatis" />
+              </div>
+              <div>
+                <label class="field-label" for="min_sources">Min. sumber</label>
+                <input type="number" id="min_sources" name="min_sources" value="5" min="3" max="15" />
+              </div>
+              <div>
+                <label class="field-label" for="max_age_years">Rentang tahun</label>
+                <input type="number" id="max_age_years" name="max_age_years" value="10" min="3" max="20" />
+              </div>
+            </div>
+
+            <div class="field-row-3">
+              <div>
+                <label class="field-label" for="program_studi">Program studi</label>
+                <input type="text" id="program_studi" name="program_studi" value="Ilmu Tanah" />
+              </div>
+              <div>
+                <label class="field-label" for="asisten_nama">Asisten praktikum</label>
+                <input type="text" id="asisten_nama" name="asisten_nama" value="Nama Asisten Praktikum" />
+              </div>
+              <div>
+                <label class="field-label" for="tahun">Tahun</label>
+                <input type="text" id="tahun" name="tahun" value="2026" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="csv_file">Atau unggah file data pengamatan (.csv, opsional)</label>
+              <input type="file" id="csv_file" name="csv_file" accept=".csv,text/csv" />
+            </div>
+
+            <div class="utility-actions">
+              <button type="button" class="btn btn-secondary" id="btnDeconstruct">Bongkar PDF saja</button>
+              <button type="button" class="btn btn-secondary" id="btnPreviewRefs">Cek jurnal dulu</button>
+            </div>
+          </div>
+        </details>
+
+        <!-- Primary CTA -->
+        <div class="action-row">
+          <button type="submit" class="btn btn-primary" id="btnGenerate">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12" />
+              <path d="m8 11 4 4 4-4" />
+              <path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4" />
+            </svg>
+            <span>Buat laporan .docx</span>
+            <span class="kbd-wrap" aria-hidden="true"><kbd>Ctrl</kbd><kbd>↵</kbd></span>
+          </button>
+          <span class="action-hint" id="modeHint">Otomatis tarik jurnal DOI &amp; tata A4</span>
+        </div>
+      </form>
+    </section>
+
+    <!-- Right Column: Tactile A4 Preview & Output Receipt -->
+    <aside class="output-col">
+      <div class="status-strip" id="statusBanner">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="statusText">Siap membuat laporan dari panduan terpilih</span>
+      </div>
+
+      <div class="sheet-card">
+        <div class="sheet-header">
+          <span class="sheet-label">Pratinjau sampul A4</span>
+          <span class="sheet-spec" id="sheetSpec">4-3-3-3 cm · Times New Roman</span>
+        </div>
+
+        <div class="a4-preview">
+          <p class="a4-title" id="prevTitle">LAPORAN AKHIR PRAKTIKUM FISIKA TANAH</p>
+          <div class="a4-emblem" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 19 21 12 17 5 21 12 2" />
+            </svg>
+          </div>
+          <div class="a4-meta">
+            <strong id="prevName">BUDI SANTOSO</strong>
+            <span id="prevNim">2310512110001</span> · <span id="prevGroup">KELOMPOK 1</span>
+          </div>
+          <div class="a4-footer" id="prevFooter">Ilmu Tanah · 2026</div>
+        </div>
+
+        <div class="pipeline-steps" id="pipelineSteps">
+          <div class="pipe-step" id="pipe1">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <span>Menarik referensi ilmiah OpenAlex + Crossref</span>
+          </div>
+          <div class="pipe-step" id="pipe2">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            <span>Menyusun bab laporan &amp; 14 tabel native</span>
+          </div>
+          <div class="pipe-step" id="pipe3">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>Audit 0 floating text box &amp; sinkronisasi sitasi</span>
+          </div>
+        </div>
+
+        <div class="receipt-block" id="receiptBlock">
+          <div class="metrics-grid" id="metricsGrid">
+            <div class="metric-cell">
+              <div class="metric-name">Floating box</div>
+              <div class="metric-val" id="mFloating">0</div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-name">Sitasi sinkron</div>
+              <div class="metric-val" id="mSync">-</div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-name">Pendahuluan</div>
+              <div class="metric-val" id="mPend">-</div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-name">Tinjauan pustaka</div>
+              <div class="metric-val" id="mTinj">-</div>
+            </div>
+          </div>
+
+          <div class="download-stack" id="downloadBar">
+            <a id="dlDraft" class="btn btn-primary" href="#" target="_blank">Unduh laporan .docx</a>
+            <div class="download-secondary">
+              <a id="dlHuman" class="btn btn-secondary" href="#" target="_blank" style="display:none;">Template human .docx</a>
+              <a id="dlJinja" class="btn btn-secondary" href="#" target="_blank" style="display:none;">Template jinja .docx</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="refs-card">
+        <div class="refs-head">
+          <h2 class="refs-title">Referensi terverifikasi DOI</h2>
+          <span class="refs-count" id="refCount">0 sumber</span>
+        </div>
+        <div id="refsContainer">
+          <p class="refs-empty">Daftar pustaka nyata dari OpenAlex dan Crossref akan tampil di sini setelah laporan dibuat.</p>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="site-foot">
+    BIU Draft Studio · Interface crafted with unslop by @heydamir (CC BY 4.0)
+  </footer>
+
+  <script>
+    const statusBanner = document.getElementById("statusBanner");
+    const statusText = document.getElementById("statusText");
+    const receiptBlock = document.getElementById("receiptBlock");
+    const pipelineSteps = document.getElementById("pipelineSteps");
+    const refsContainer = document.getElementById("refsContainer");
+    const refCount = document.getElementById("refCount");
+    const pdfInput = document.getElementById("pdf_file");
+    const pdfFileName = document.getElementById("pdfFileName");
+    const dropZone = document.getElementById("dropZone");
+    const draftForm = document.getElementById("draftForm");
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function setBanner(msg, kind = "") {
+      statusText.textContent = msg;
+      statusBanner.className = "status-strip" + (kind ? " is-" + kind : "");
+    }
+
+    function syncPreview() {
+      const title = document.getElementById("judul_laporan").value.trim() || "JUDUL LAPORAN";
+      const nama = document.getElementById("nama").value.trim() || "NAMA MAHASISWA";
+      const nim = document.getElementById("nim").value.trim() || "NIM";
+      const grp = document.getElementById("kelompok").value.trim() || "KELOMPOK";
+      const prodi = document.getElementById("program_studi").value.trim() || "Ilmu Tanah";
+      const yr = document.getElementById("tahun").value.trim() || "2026";
+
+      document.getElementById("prevTitle").textContent = title.toUpperCase();
+      document.getElementById("prevName").textContent = nama.toUpperCase();
+      document.getElementById("prevNim").textContent = nim;
+      document.getElementById("prevGroup").textContent = grp.toUpperCase();
+      document.getElementById("prevFooter").textContent = `${prodi} · ${yr}`;
+    }
+
+    ["judul_laporan", "nama", "nim", "kelompok", "program_studi", "tahun"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", syncPreview);
+    });
+    syncPreview();
+
+    pdfInput.addEventListener("change", () => {
+      if (pdfInput.files.length) {
+        pdfFileName.textContent = pdfInput.files[0].name;
+      } else {
+        pdfFileName.textContent = "Unggah PDF baru";
+      }
+    });
+
+    ["dragenter", "dragover"].forEach((ev) => {
+      dropZone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropZone.classList.add("is-dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((ev) => {
+      dropZone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("is-dragover");
+      });
+    });
+
+    dropZone.addEventListener("drop", (e) => {
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length && files[0].name.toLowerCase().endsWith(".pdf")) {
+        const dt = new DataTransfer();
+        dt.items.add(files[0]);
+        pdfInput.files = dt.files;
+        pdfFileName.textContent = files[0].name;
+        setBanner(`PDF siap dibongkar: ${files[0].name}`);
+      } else {
+        setBanner("Hanya file berformat .pdf yang didukung", "warn");
+      }
+    });
+
+    function renderReferences(refs) {
+      refCount.textContent = `${refs.length} sumber`;
+      if (!refs.length) {
+        refsContainer.innerHTML = '<p class="refs-empty">Belum ada referensi ditemukan</p>';
+        return;
+      }
+      refsContainer.innerHTML = refs.map((r) => `
+        <article class="ref-item">
+          <div class="ref-top">
+            <span class="ref-cite">${escapeHtml(r.in_text_key || "(Sumber)")}</span>
+            <a class="ref-doi" href="${escapeHtml(r.url)}" target="_blank" rel="noopener">doi:${escapeHtml(r.doi)}</a>
+          </div>
+          <p class="ref-name">${escapeHtml(r.title)}</p>
+          <p class="ref-journal">${escapeHtml(r.journal)} · ${escapeHtml(r.year)}</p>
+          <p class="ref-excerpt">${escapeHtml(r.abstract)}</p>
+        </article>
+      `).join("");
+    }
+
+    function setPipelineProgress(stage) {
+      const ids = ["pipe1", "pipe2", "pipe3"];
+      if (stage === 0) {
+        pipelineSteps.classList.remove("is-visible");
+        ids.forEach((id) => document.getElementById(id).className = "pipe-step");
+        return;
+      }
+      pipelineSteps.classList.add("is-visible");
+      ids.forEach((id, idx) => {
+        const el = document.getElementById(id);
+        if (idx + 1 < stage) el.className = "pipe-step is-done";
+        else if (idx + 1 === stage) el.className = "pipe-step is-active";
+        else el.className = "pipe-step";
+      });
+    }
+
+    function getPasscodeHeaders() {
+      const el = document.getElementById("app_passcode");
+      const pc = el ? el.value.trim() : "";
+      return pc ? { "X-App-Passcode": pc } : {};
+    }
+
+    function withPasscodeQuery(url) {
+      const el = document.getElementById("app_passcode");
+      const pc = el ? el.value.trim() : "";
+      if (!pc || !url) return url;
+      const sep = url.includes("?") ? "&" : "?";
+      return `${url}${sep}passcode=${encodeURIComponent(pc)}`;
+    }
+
+    document.getElementById("btnDeconstruct").addEventListener("click", async () => {
+      if (!pdfInput.files.length) {
+        setBanner("Pilih atau seret file PDF panduan terlebih dahulu", "warn");
+        return;
+      }
+      setBanner("Membongkar PDF menjadi template murni HUMAN dan JINJA...");
+      const fd = new FormData();
+      fd.append("pdf_file", pdfInput.files[0]);
+      try {
+        const res = await fetch("/api/deconstruct", { method: "POST", headers: getPasscodeHeaders(), body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal membongkar PDF");
+
+        const sel = document.getElementById("template_stem");
+        const opt = new Option(`${data.stem} (${data.total_pages} hal, ${data.table_count} tabel)`, data.stem, true, true);
+        sel.add(opt, 1);
+
+        receiptBlock.classList.add("is-visible");
+        document.getElementById("metricsGrid").style.display = "none";
+        document.getElementById("dlDraft").style.display = "none";
+        const dlH = document.getElementById("dlHuman");
+        const dlJ = document.getElementById("dlJinja");
+        dlH.href = withPasscodeQuery(data.human_url);
+        dlH.style.display = "inline-flex";
+        dlJ.href = withPasscodeQuery(data.jinja_url);
+        dlJ.style.display = "inline-flex";
+
+        const hv = data.human_verification;
+        setBanner(`Template ${data.stem} siap (${data.stripped_callout_count} callout dibersihkan, ${hv.txbx_count + hv.anchor_count} floating box)`, "ok");
+      } catch (err) {
+        setBanner(err.message, "warn");
+      }
+    });
+
+    document.getElementById("btnPreviewRefs").addEventListener("click", async () => {
+      const query = document.getElementById("topik_keywords").value.trim();
+      const min_sources = parseInt(document.getElementById("min_sources").value || "5", 10);
+      const max_age_years = parseInt(document.getElementById("max_age_years").value || "10", 10);
+      setBanner("Menarik referensi ilmiah dari OpenAlex dan Crossref...");
+      try {
+        const res = await fetch("/api/harvest-preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...getPasscodeHeaders() },
+          body: JSON.stringify({ query, min_sources, max_age_years }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal menarik referensi");
+        renderReferences(data.references || []);
+        setBanner(`Ditemukan ${data.count} referensi terverifikasi DOI`, "ok");
+      } catch (err) {
+        setBanner(err.message, "warn");
+      }
+    });
+
+    draftForm.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        draftForm.requestSubmit();
+      }
+    });
+
+    draftForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("btnGenerate");
+      btn.disabled = true;
+      setPipelineProgress(1);
+      setBanner("Menarik jurnal DOI dan menyusun laporan...");
+
+      const stepTimer1 = setTimeout(() => setPipelineProgress(2), 1800);
+      const stepTimer2 = setTimeout(() => setPipelineProgress(3), 4200);
+
+      try {
+        const fd = new FormData(e.target);
+        const res = await fetch("/api/generate", { method: "POST", headers: getPasscodeHeaders(), body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal membuat draf");
+
+        setPipelineProgress(4);
+        const dv = data.docx_verification;
+        const floatTotal = (dv.txbx_count || 0) + (dv.anchor_count || 0) + (dv.vml_shape_count || 0) + (dv.frame_pr_count || 0);
+
+        receiptBlock.classList.add("is-visible");
+        document.getElementById("metricsGrid").style.display = "grid";
+        document.getElementById("mFloating").textContent = `${floatTotal} (${dv.passed ? "Lulus" : "Cek"})`;
+        document.getElementById("mSync").textContent = data.citation_sync.synced
+          ? `${data.citation_sync.cited_count}/${data.citation_sync.total_references} (100%)`
+          : "Perlu cek";
+        document.getElementById("mPend").textContent = `~${data.estimated_pages.pendahuluan} hal · ${data.word_counts.pendahuluan} kata`;
+        document.getElementById("mTinj").textContent = `~${data.estimated_pages.tinjauan_pustaka} hal · ${data.word_counts.tinjauan_pustaka} kata`;
+
+        const dlDraft = document.getElementById("dlDraft");
+        dlDraft.href = withPasscodeQuery(data.download_url);
+        dlDraft.style.display = "inline-flex";
+        if (data.human_url) {
+          const dlH = document.getElementById("dlHuman");
+          dlH.href = withPasscodeQuery(data.human_url);
+          dlH.style.display = "inline-flex";
+        }
+        if (data.jinja_url) {
+          const dlJ = document.getElementById("dlJinja");
+          dlJ.href = withPasscodeQuery(data.jinja_url);
+          dlJ.style.display = "inline-flex";
+        }
+
+        renderReferences(data.references || []);
+        const note = data.llm_error_note ? ` · ${data.llm_error_note}` : "";
+        setBanner(`Selesai (${data.output_filename}) via ${data.mode_used}${note}`, "ok");
+      } catch (err) {
+        setPipelineProgress(0);
+        setBanner(err.message, "warn");
+      } finally {
+        clearTimeout(stepTimer1);
+        clearTimeout(stepTimer2);
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

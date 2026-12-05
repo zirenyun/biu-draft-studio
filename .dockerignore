@@ -1,0 +1,22 @@
+# Exclude local caches, venvs, and ephemeral artifacts from Docker build context
+.git/
+.venv/
+.pip-cache/
+.tmp/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+outputs/*.docx
+samples/*.pdf
+templates_out/*
+assets/*
+
+# Keep default FISTAN sample, pure templates, ULM logo, and outputs/.gitkeep
+!outputs/.gitkeep
+!samples/FORMAT LAPORAN AKHIR FISTAN.pdf
+!templates_out/FORMAT_FISTAN_HUMAN.docx
+!templates_out/FORMAT_FISTAN_JINJA.docx
+!templates_out/FORMAT_FISTAN_profile.json
+!assets/FORMAT_FISTAN_logo.jpeg
