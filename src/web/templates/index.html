@@ -190,6 +190,11 @@
               </div>
             </div>
 
+            <label class="consent-row" for="deep_read_oa">
+              <input type="checkbox" id="deep_read_oa" name="deep_read_oa" value="true" checked />
+              <span><strong>Deep Read PDF Open Access:</strong> ekstrak bagian Metode &amp; Hasil dari maksimal 4 PDF OA secara paralel (matikan untuk mode cepat berbasis abstrak).</span>
+            </label>
+
             <div class="field">
               <label class="field-label" for="csv_file">Unggah data pengamatan (.csv, opsional)</label>
               <input type="file" id="csv_file" name="csv_file" accept=".csv,text/csv" />
@@ -244,7 +249,7 @@
         </div>
 
         <div class="pipeline-steps" id="pipelineSteps">
-          <div class="pipe-step" id="pipe1"><span>1. Menarik referensi OpenAlex + Crossref</span></div>
+          <div class="pipe-step" id="pipe1"><span>1. Deep Research: OpenAlex (ID+EN) + S2 + Crossref + PDF OA</span></div>
           <div class="pipe-step" id="pipe2"><span>2. Menyusun bab &amp; tabel native</span></div>
           <div class="pipe-step" id="pipe3"><span>3. Audit OOXML &amp; sinkronisasi sitasi</span></div>
         </div>
@@ -376,17 +381,26 @@
         refsContainer.innerHTML = '<p class="refs-empty">Belum ada referensi ditemukan</p>';
         return;
       }
-      refsContainer.innerHTML = refs.map((r) => `
+      refsContainer.innerHTML = refs.map((r) => {
+        const isFull = r.evidence_level === "full_text_oa";
+        const depthBadge = `<span class="badge ${isFull ? "ok" : ""}">${isFull ? "Full-Text OA" : "Abstrak"}</span>`;
+        const langBadge = `<span class="badge">${escapeHtml((r.language || "en").toUpperCase())}</span>`;
+        const snowBadge = r.discovery_method === "snowball" ? `<span class="badge warn">Snowball</span>` : "";
+        const scoreBadge = r.relevance_score ? `<span class="badge">Skor ${escapeHtml(r.relevance_score)}</span>` : "";
+        const excerpt = r.key_findings || r.abstract || "";
+        return `
         <article class="ref-item">
           <div class="ref-top">
             <span class="ref-cite">${escapeHtml(r.in_text_key || "(Sumber)")}</span>
             <a class="ref-doi" href="${escapeHtml(r.url)}" target="_blank" rel="noopener">doi:${escapeHtml(r.doi)}</a>
           </div>
+          <div class="ref-badges">${depthBadge}${langBadge}${snowBadge}${scoreBadge}</div>
           <p class="ref-name">${escapeHtml(r.title)}</p>
           <p class="ref-journal">${escapeHtml(r.journal)} · ${escapeHtml(r.year)}</p>
-          <p class="ref-excerpt">${escapeHtml(r.abstract)}</p>
+          <p class="ref-excerpt">${escapeHtml(excerpt)}</p>
         </article>
-      `).join("");
+      `;
+      }).join("");
     }
 
     function setPipelineProgress(stage) {
@@ -457,12 +471,13 @@
       const query = document.getElementById("topik_keywords").value.trim();
       const min_sources = parseInt(document.getElementById("min_sources").value || "5", 10);
       const max_age_years = parseInt(document.getElementById("max_age_years").value || "10", 10);
-      setBanner("Menarik referensi ilmiah dari OpenAlex dan Crossref...");
+      const deep_read_oa = document.getElementById("deep_read_oa").checked;
+      setBanner("Menarik referensi Deep Research (OpenAlex ID+EN, S2, DOAJ, Crossref)...");
       try {
         const res = await fetch("/api/harvest-preview", {
           method: "POST",
           headers: { "Content-Type": "application/json", ...getPasscodeHeaders() },
-          body: JSON.stringify({ query, min_sources, max_age_years }),
+          body: JSON.stringify({ query, min_sources, max_age_years, deep_read_oa }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Gagal menarik referensi");
@@ -492,6 +507,7 @@
 
       try {
         const fd = new FormData(e.target);
+        fd.set("deep_read_oa", document.getElementById("deep_read_oa").checked ? "true" : "false");
         const res = await fetch("/api/generate", { method: "POST", headers: getPasscodeHeaders(), body: fd });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Gagal membuat draf");

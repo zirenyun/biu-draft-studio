@@ -104,6 +104,7 @@ class DraftRequest(BaseModel):
     min_tinjauan_pages: int = 3
     min_sources: int = 5
     max_age_years: int = 10
+    deep_read_oa: bool = True
     llm_provider: str = "gemini"
     api_key: str = ""
     llm_model: str = ""
@@ -517,9 +518,16 @@ def _build_tables_data(data_pengamatan: str) -> dict[str, list[list[str]]]:
     return tables_data
 
 
+def _strip_embedded_citations(text: str) -> str:
+    """Remove secondary parenthetical citations inside external abstracts/PDFs to keep 100% sync."""
+    cleaned = re.sub(r"\s*\([A-Z][A-Za-z\-\'\s\.&]+?,\s*\d{4}[a-z]?(?:;\s*[^)]+)?\)", "", text)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
 def _summarize_abstract_sentences(abstract: str, max_sentences: int = 3) -> str:
-    sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", abstract) if len(s.strip()) > 30]
-    chosen = sents[:max_sentences] if sents else [abstract.strip()]
+    clean_abs = _strip_embedded_citations(abstract)
+    sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", clean_abs) if len(s.strip()) > 30]
+    chosen = sents[:max_sentences] if sents else [clean_abs.strip()]
     return " ".join(chosen)
 
 
@@ -702,11 +710,14 @@ def _synthesize_structured_fallback(
     ]
 
     for ref in refs:
-        abs_summary = _summarize_abstract_sentences(ref.abstract, max_sentences=3)
+        evidence_src = ref.full_text_excerpt if (ref.evidence_level == "full_text_oa" and ref.full_text_excerpt) else ref.abstract
+        abs_summary = _summarize_abstract_sentences(evidence_src, max_sentences=3)
+        clean_finding = _strip_embedded_citations(ref.key_findings) if ref.key_findings else ""
+        finding_note = f" Secara kuantitatif, {clean_finding}" if clean_finding and clean_finding not in abs_summary else ""
         tinjauan_paras.append(
             f"Penelitian yang dipublikasikan dalam {ref.journal} oleh {ref.in_text_key} berjudul "
             f"\"{ref.title}\" mengkaji aspek kunci terkait dinamika fisika tanah. Berdasarkan hasil penelitian "
-            f"tersebut, dilaporkan temuan utama bahwa: {abs_summary} Temuan empiris {ref.in_text_key} menegaskan "
+            f"tersebut, dilaporkan temuan utama bahwa: {abs_summary}{finding_note} Temuan empiris {ref.in_text_key} menegaskan "
             f"pentingnya pemantauan kuantitatif terhadap parameter kepadatan tanah, distribusi ukuran pori, dan "
             f"interaksi antara bahan organik dengan matriks mineral tanah dalam menjaga produktivitas lahan."
         )
@@ -919,8 +930,12 @@ def _synthesize_with_llm(
                 "title": r.title,
                 "journal": r.journal,
                 "year": r.year,
+                "language": r.language,
+                "evidence_level": r.evidence_level,
                 "doi": r.doi,
-                "abstract": r.abstract[:1200],
+                "key_findings": r.key_findings,
+                "abstract": r.abstract[:900],
+                "full_text_excerpt": r.full_text_excerpt[:1000] if r.full_text_excerpt else "",
             }
         )
 
@@ -1000,20 +1015,23 @@ def synthesize_draft(request: DraftRequest, outputs_dir: Path) -> DraftResult:
     outputs_dir = Path(outputs_dir)
     outputs_dir.mkdir(parents=True, exist_ok=True)
 
-    refs = harvest_references(
-        query=request.topik_keywords,
-        min_sources=request.min_sources,
-        max_sources=max(request.min_sources + 2, 7),
-        max_age_years=request.max_age_years,
-    )
-    refs = assign_in_text_keys(refs)
-
     llm_cfg = resolve_llm_config(
         provider=request.llm_provider,
         api_key=request.api_key,
         model=request.llm_model,
         base_url=request.base_url,
     )
+
+    refs = harvest_references(
+        query=request.topik_keywords,
+        min_sources=request.min_sources,
+        max_sources=max(request.min_sources + 2, 7),
+        max_age_years=request.max_age_years,
+        observation_data=request.data_pengamatan,
+        deep_read_oa=request.deep_read_oa,
+        llm_config=llm_cfg,
+    )
+    refs = assign_in_text_keys(refs)
 
     llm_error_note = ""
     mode_used = llm_cfg.provider

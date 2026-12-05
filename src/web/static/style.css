@@ -740,6 +740,13 @@ details[open] .chevron {
   margin-bottom: 4px;
 }
 
+.ref-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+
 .ref-cite {
   font-family: var(--font-mono);
   font-size: 11.5px;

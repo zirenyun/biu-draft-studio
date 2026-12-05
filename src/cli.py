@@ -55,15 +55,19 @@ def _cmd_harvest(args: argparse.Namespace) -> int:
         min_sources=args.min_sources,
         max_sources=max(args.min_sources + 2, 7),
         max_age_years=args.max_age,
+        deep_read_oa=not args.fast,
     )
     refs = assign_in_text_keys(refs)
     tbl = Table(title=f"Referensi Ilmiah Live ({len(refs)} Terverifikasi DOI)")
     tbl.add_column("Sitasi Teks", style="cyan")
+    tbl.add_column("Bahasa")
+    tbl.add_column("Kedalaman")
     tbl.add_column("Tahun")
     tbl.add_column("Judul & Jurnal")
     tbl.add_column("DOI")
     for r in refs:
-        tbl.add_row(r.in_text_key, str(r.year), f"{r.title[:70]}... ({r.journal})", r.doi)
+        depth = "Full-Text OA" if r.evidence_level == "full_text_oa" else "Abstrak"
+        tbl.add_row(r.in_text_key, r.language.upper(), depth, str(r.year), f"{r.title[:62]}... ({r.journal})", r.doi)
     console.print(tbl)
     for r in refs:
         console.print(f"• {format_bibliography_parts(r)['plain_text']}")
@@ -83,6 +87,7 @@ def _cmd_draft(args: argparse.Namespace) -> int:
         llm_provider=args.provider,
         api_key=args.api_key,
         llm_model=args.model,
+        deep_read_oa=not args.fast,
         output_filename=out_path.name if out_path else "",
     )
     out_dir = out_path.parent if out_path else OUTPUTS_DIR
@@ -143,6 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_harv.add_argument("query", help="Kata kunci topik ilmiah")
     p_harv.add_argument("--min-sources", type=int, default=5)
     p_harv.add_argument("--max-age", type=int, default=10)
+    p_harv.add_argument("--fast", action="store_true", help="Lewati ekstrak full-text PDF OA (pakai abstrak saja)")
 
     p_dr = sub.add_parser("draft", help="Buat draf laporan .docx lengkap dari template JINJA")
     p_dr.add_argument("--template", required=True, help="Path ke *_JINJA.docx")
@@ -155,6 +161,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_dr.add_argument("--provider", default="gemini", choices=["gemini", "openai", "groq", "fallback"])
     p_dr.add_argument("--api-key", default="")
     p_dr.add_argument("--model", default="")
+    p_dr.add_argument("--fast", action="store_true", help="Lewati ekstrak full-text PDF OA (mode cepat)")
     p_dr.add_argument("--out", default="", help="Path file .docx output")
 
     p_ver = sub.add_parser("verify", help="Audit .docx untuk 0 floating box & margin A4 4-3-3-3")

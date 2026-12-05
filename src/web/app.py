@@ -52,6 +52,7 @@ class HarvestPreviewRequest(BaseModel):
     query: str
     min_sources: int = 5
     max_age_years: int = 10
+    deep_read_oa: bool = True
 
 
 class AdminRuleRequest(BaseModel):
@@ -353,6 +354,7 @@ def api_harvest_preview(request: Request, payload: HarvestPreviewRequest):
         min_sources=payload.min_sources,
         max_sources=max(payload.min_sources + 2, 7),
         max_age_years=payload.max_age_years,
+        deep_read_oa=payload.deep_read_oa,
     )
     refs = assign_in_text_keys(refs)
     moderation_store.record_activity(
@@ -408,6 +410,7 @@ async def api_generate(
     min_tinjauan_pages: int = Form(default=3),
     min_sources: int = Form(default=5),
     max_age_years: int = Form(default=10),
+    deep_read_oa: bool = Form(default=True),
     llm_provider: str = Form(default="gemini"),
     api_key: str = Form(default=""),
     llm_model: str = Form(default=""),
@@ -518,6 +521,7 @@ async def api_generate(
         min_tinjauan_pages=min_tinjauan_pages,
         min_sources=min_sources,
         max_age_years=max_age_years,
+        deep_read_oa=deep_read_oa,
         llm_provider=eff_provider,
         api_key=raw_key,
         llm_model=llm_model,
