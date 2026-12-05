@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import io
 import json
 import re
+from pathlib import Path
 from typing import Any
 
+import pymupdf
+from docx import Document
 from docxtpl import RichText
 
 from .llm_client import LLMConfig, generate_text
+from .vision_ocr import _call_vision_llm, _prepare_jpeg_base64, analyze_image_quality
 
 ITALIC_SCIENTIFIC_TERMS: tuple[str, ...] = tuple(
     sorted(
@@ -617,3 +622,145 @@ def build_methods_context(
             return baseline
 
     return baseline
+
+
+def _extract_text_from_docx_bytes(file_bytes: bytes) -> str:
+    doc = Document(io.BytesIO(file_bytes))
+    lines = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+    if len("\n".join(lines)) < 40 and doc.tables:
+        for tbl in doc.tables:
+            for row in tbl.rows:
+                row_txt = " | ".join(c.text.strip() for c in row.cells if c.text.strip())
+                if row_txt:
+                    lines.append(row_txt)
+    return "\n".join(lines).strip()
+
+
+def _extract_text_from_pdf_bytes(file_bytes: bytes) -> tuple[str, list[bytes]]:
+    pages_text: list[str] = []
+    page_images: list[bytes] = []
+    with pymupdf.open(stream=file_bytes, filetype="pdf") as pdf_doc:
+        for page in pdf_doc:
+            txt = (page.get_text("text") or "").strip()
+            if txt:
+                pages_text.append(txt)
+        joined = "\n".join(pages_text).strip()
+        if len(joined) < 30:
+            for idx in range(min(3, len(pdf_doc))):
+                pix = pdf_doc[idx].get_pixmap(dpi=150)
+                page_images.append(pix.tobytes("png"))
+    return joined, page_images
+
+
+def _format_prosedur_for_textarea(prosedur_sections: list[dict[str, Any]]) -> str:
+    blocks: list[str] = []
+    for sec in prosedur_sections:
+        parts = [sec["heading"]]
+        if sec.get("intro"):
+            parts.append(sec["intro"])
+        for idx, step in enumerate(sec.get("steps") or [], start=1):
+            parts.append(f"{idx}. {step}")
+        blocks.append("\n".join(parts))
+    return "\n\n".join(blocks).strip()
+
+
+def extract_methods_from_upload(
+    *,
+    filename: str,
+    file_bytes: bytes,
+    llm_config: LLMConfig | None = None,
+    judul_laporan: str = "",
+) -> dict[str, Any]:
+    """Read Bahan, Alat, Waktu & Tempat, and Prosedur Kerja from .docx, .pdf, or image upload."""
+    ext = Path(filename or "").suffix.lower()
+    raw_text = ""
+    clarity_score: float | None = None
+    blur_warning = False
+    mode = "docx"
+    notes = ""
+
+    vision_prompt = (
+        "Transkripsikan seluruh isi Bahan, Alat, Waktu dan Tempat, serta Prosedur Kerja dari gambar/dokumen "
+        "praktikum ini ke dalam teks terstruktur Bahasa Indonesia yang rapi.\n"
+        "Gunakan bagian berjudul persis bila ada:\n"
+        "Bahan\n- item...\n\nAlat\n- item...\n\nWaktu dan Tempat\n...\n\nProsedur Kerja\n"
+        "Prosedur kerja <nama percobaan>\n1. langkah...\n2. langkah...\n"
+        "Perbaiki typo ringan yang jelas namun jangan mengarang langkah yang tidak tertulis di gambar."
+    )
+
+    if ext == ".docx":
+        raw_text = _extract_text_from_docx_bytes(file_bytes)
+        mode = "docx"
+        notes = "File .docx berhasil dibaca langsung."
+    elif ext == ".pdf":
+        raw_text, page_images = _extract_text_from_pdf_bytes(file_bytes)
+        if raw_text and len(raw_text.strip()) >= 30:
+            mode = "pdf_text"
+            notes = "Teks PDF berhasil diekstrak langsung."
+        elif page_images and llm_config and llm_config.provider != "fallback" and llm_config.api_key:
+            transcribed_pages: list[str] = []
+            for img_bytes in page_images:
+                img_b64 = _prepare_jpeg_base64(img_bytes)
+                transcribed_pages.append(_call_vision_llm(img_b64, llm_config, prompt=vision_prompt))
+            raw_text = "\n\n".join(p for p in transcribed_pages if p.strip()).strip()
+            mode = "pdf_vision"
+            notes = f"PDF scan dibaca melalui Vision OCR ({llm_config.provider})."
+        else:
+            return {
+                "ok": False,
+                "mode": "pdf_needs_key",
+                "clarity_score": None,
+                "blur_warning": False,
+                "bahan_text": "",
+                "alat_text": "",
+                "waktu_tempat_text": "",
+                "prosedur_text": "",
+                "prosedur_sections_count": 0,
+                "notes": "PDF ini berupa gambar hasil scan (tanpa teks tertanam). Tempel Gemini API Key di Pengaturan Lanjutan untuk membacanya otomatis, atau unggah PDF teks / .docx.",
+            }
+    elif ext in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}:
+        q = analyze_image_quality(file_bytes)
+        clarity_score = float(q["clarity_score"])
+        blur_warning = bool(q["blur_warning"])
+        if llm_config and llm_config.provider != "fallback" and llm_config.api_key:
+            img_b64 = _prepare_jpeg_base64(file_bytes)
+            raw_text = _call_vision_llm(img_b64, llm_config, prompt=vision_prompt)
+            mode = "image_vision"
+            notes = f"Foto metode dibaca via Vision ({llm_config.provider}), skor kejelasan {clarity_score}%."
+        else:
+            return {
+                "ok": False,
+                "mode": "image_needs_key",
+                "clarity_score": clarity_score,
+                "blur_warning": blur_warning,
+                "bahan_text": "",
+                "alat_text": "",
+                "waktu_tempat_text": "",
+                "prosedur_text": "",
+                "prosedur_sections_count": 0,
+                "notes": f"Kejelasan foto: {clarity_score}%. Pembacaan foto/gambar membutuhkan Gemini API Key pribadi (BYOK) di Pengaturan Lanjutan, sedangkan file .docx dan .pdf teks dapat dibaca tanpa API key.",
+            }
+    else:
+        raise ValueError("Format file metode harus .docx, .pdf, atau gambar (.png/.jpg/.webp).")
+
+    if not raw_text.strip():
+        raise ValueError("Tidak ada teks metode yang dapat diekstrak dari file.")
+
+    ctx = build_methods_context(
+        prosedur_custom=raw_text,
+        judul_laporan=judul_laporan,
+        llm_config=llm_config,
+    )
+    return {
+        "ok": True,
+        "mode": mode,
+        "clarity_score": clarity_score,
+        "blur_warning": blur_warning,
+        "bahan_text": "\n".join(ctx["bahan_list"]),
+        "alat_text": "\n".join(ctx["alat_list"]),
+        "waktu_tempat_text": f"{ctx['waktu_tempat_lapangan']}\n{ctx['waktu_tempat_lab']}".strip(),
+        "prosedur_text": _format_prosedur_for_textarea(ctx["prosedur_sections"]),
+        "prosedur_sections_count": len(ctx["prosedur_sections"]),
+        "notes": notes,
+        "methods_context": ctx,
+    }

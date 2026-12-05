@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 from pathlib import Path
 from unittest.mock import patch
 
+import fitz
 from docx import Document
 from docxtpl import DocxTemplate
 from fastapi.testclient import TestClient
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -239,3 +242,95 @@ def test_web_generate_accepts_custom_methods_end_to_end() -> None:
     assert "Dilaksanakan di Gambut tanggal 1 Mei 2026." in all_text
     assert "Timbang ring kosong." in all_text
     assert "Masukkan contoh tanah utuh dan oven 105 C." in all_text
+
+
+def test_api_extract_methods_docx_pdf_and_image() -> None:
+    client = TestClient(app)
+
+    # 1. DOCX upload (keyless)
+    d = Document()
+    d.add_paragraph("Bahan")
+    d.add_paragraph("- Tanah gambut saprik")
+    d.add_paragraph("- Akuades steril")
+    d.add_paragraph("Alat")
+    d.add_paragraph("- Ring sampel")
+    d.add_paragraph("Prosedur Kerja")
+    d.add_paragraph("Prosedur kerja analisis penetapan kerapatan isi tanah (bulk density)")
+    d.add_paragraph("1. Ukur diameter ring sampel.")
+    d.add_paragraph("2. Oven sampel tanah pada suhu 105 C.")
+    docx_buf = io.BytesIO()
+    d.save(docx_buf)
+
+    r_docx = client.post(
+        "/api/extract-methods",
+        files={"methods_file": ("metode.docx", docx_buf.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        data={"llm_provider": "fallback"},
+    )
+    assert r_docx.status_code == 200, r_docx.text
+    j_docx = r_docx.json()
+    assert j_docx["ok"] is True
+    assert j_docx["mode"] == "docx"
+    assert "Tanah gambut saprik" in j_docx["bahan_text"]
+    assert "Ring sampel" in j_docx["alat_text"]
+    assert "Ukur diameter ring sampel." in j_docx["prosedur_text"]
+
+    # 2. Text PDF upload (keyless)
+    pdf_doc = fitz.open()
+    page = pdf_doc.new_page()
+    page.insert_text(
+        (72, 72),
+        "Bahan\n- Tanah mineral pasir\nAlat\n- Labu ukur 100 ml\nProsedur Kerja\n"
+        "Prosedur kerja analisis penetapan kerapatan partikel tanah (particle density)\n"
+        "1. Timbang labu ukur kosong.\n2. Isi akuades sampai tanda tera.",
+    )
+    pdf_bytes = pdf_doc.tobytes()
+    pdf_doc.close()
+
+    r_pdf = client.post(
+        "/api/extract-methods",
+        files={"methods_file": ("metode.pdf", pdf_bytes, "application/pdf")},
+        data={"llm_provider": "fallback"},
+    )
+    assert r_pdf.status_code == 200, r_pdf.text
+    j_pdf = r_pdf.json()
+    assert j_pdf["ok"] is True
+    assert j_pdf["mode"] == "pdf_text"
+    assert "Tanah mineral pasir" in j_pdf["bahan_text"]
+    assert "Timbang labu ukur kosong." in j_pdf["prosedur_text"]
+
+    # 3. Image upload: keyless returns helpful clarity notice; BYOK Vision transcribes & structures
+    img = Image.new("RGB", (640, 480), color=(245, 245, 245))
+    img_buf = io.BytesIO()
+    img.save(img_buf, format="PNG")
+    img_bytes = img_buf.getvalue()
+
+    r_img_keyless = client.post(
+        "/api/extract-methods",
+        files={"methods_file": ("foto_metode.png", img_bytes, "image/png")},
+        data={"llm_provider": "fallback"},
+    )
+    assert r_img_keyless.status_code == 200
+    assert r_img_keyless.json()["mode"] == "image_needs_key"
+
+    with patch(
+        "src.drafter.methods_builder._call_vision_llm",
+        return_value=(
+            "Bahan\n- Tanah liat\nAlat\n- Pipet 20 ml\n"
+            "Prosedur Kerja\nProsedur kerja analisis tekstur dengan metode pipet\n"
+            "1. Kocok suspensi tanah."
+        ),
+    ), patch(
+        "src.drafter.methods_builder.structure_methods_with_llm",
+        side_effect=lambda **kw: kw["baseline"],
+    ):
+        r_img_byok = client.post(
+            "/api/extract-methods",
+            files={"methods_file": ("foto_metode.png", img_bytes, "image/png")},
+            data={"llm_provider": "gemini", "api_key": "AIzaDummyTestKey1234567890"},
+        )
+    assert r_img_byok.status_code == 200, r_img_byok.text
+    j_img = r_img_byok.json()
+    assert j_img["ok"] is True
+    assert j_img["mode"] == "image_vision"
+    assert "Pipet 20 ml" in j_img["alat_text"]
+    assert "Kocok suspensi tanah." in j_img["prosedur_text"]

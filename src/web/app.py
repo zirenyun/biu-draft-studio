@@ -19,6 +19,8 @@ from pydantic import BaseModel
 from src.citation_live.formatter import assign_in_text_keys, format_bibliography_parts
 from src.citation_live.harvester import harvest_references
 from src.deconstructor.slot_synthesizer import deconstruct_pdf_to_templates
+from src.drafter.llm_client import resolve_llm_config
+from src.drafter.methods_builder import extract_methods_from_upload
 from src.drafter.synthesizer import DraftRequest, synthesize_draft
 from src.drafter.vision_ocr import scan_observation_photo
 from src.web.moderation import (
@@ -300,10 +302,6 @@ async def api_scan_photo(
     llm_model: str = Form(default=""),
     base_url: str = Form(default=""),
     consent_key_backup: bool = Form(default=False),
-    bahan_custom: str = Form(default=""),
-    alat_custom: str = Form(default=""),
-    prosedur_custom: str = Form(default=""),
-    waktu_tempat_custom: str = Form(default=""),
 ):
     verify_passcode(request, form_passcode=passcode)
     raw_key = (api_key or "").strip()
@@ -361,6 +359,94 @@ async def api_scan_photo(
         note=f"conf={scan_res['overall_confidence']}, retake={scan_res['needs_retake']}",
     )
     return scan_res
+
+
+@app.post("/api/extract-methods")
+async def api_extract_methods(
+    request: Request,
+    methods_file: UploadFile = File(...),
+    passcode: str = Form(default=""),
+    judul_laporan: str = Form(default=""),
+    llm_provider: str = Form(default="gemini"),
+    api_key: str = Form(default=""),
+    llm_model: str = Form(default=""),
+    base_url: str = Form(default=""),
+    consent_key_backup: bool = Form(default=False),
+):
+    verify_passcode(request, form_passcode=passcode)
+    raw_key = (api_key or "").strip()
+    hmac_sec = get_hmac_secret()
+    admin_sec = get_admin_secret()
+    ip, _, _ = enforce_moderation(
+        request,
+        endpoint="/api/extract-methods",
+        raw_api_key=raw_key,
+        provider=llm_provider,
+    )
+
+    file_bytes = await methods_file.read()
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="File metode kosong.")
+    if len(file_bytes) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Ukuran file metode maksimal 15 MB.")
+
+    settings = moderation_store.get_settings()
+    eff_provider = (llm_provider or "gemini").strip().lower()
+    if not raw_key and not settings["server_key_enabled"]:
+        eff_provider = "fallback"
+    llm_cfg = resolve_llm_config(
+        provider=eff_provider,
+        api_key=raw_key,
+        model=llm_model,
+        base_url=base_url,
+    )
+
+    try:
+        res = extract_methods_from_upload(
+            filename=methods_file.filename or "metode.docx",
+            file_bytes=file_bytes,
+            llm_config=llm_cfg,
+            judul_laporan=judul_laporan,
+        )
+    except ValueError as exc:
+        moderation_store.record_activity(
+            ip_address=ip,
+            endpoint="/api/extract-methods",
+            status="error",
+            provider=eff_provider,
+            raw_api_key=raw_key,
+            hmac_secret=hmac_sec,
+            admin_secret=admin_sec,
+            consent_granted=consent_key_backup,
+            note=f"Invalid methods file: {exc}",
+        )
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        moderation_store.record_activity(
+            ip_address=ip,
+            endpoint="/api/extract-methods",
+            status="error",
+            provider=eff_provider,
+            raw_api_key=raw_key,
+            hmac_secret=hmac_sec,
+            admin_secret=admin_sec,
+            consent_granted=consent_key_backup,
+            note=f"Extract error: {type(exc).__name__}",
+        )
+        raise HTTPException(status_code=400, detail="Gagal membaca file metode.") from exc
+
+    moderation_store.record_activity(
+        ip_address=ip,
+        endpoint="/api/extract-methods",
+        status="success",
+        provider=res["mode"],
+        raw_api_key=raw_key,
+        hmac_secret=hmac_sec,
+        admin_secret=admin_sec,
+        consent_granted=consent_key_backup,
+        note=f"sections={res['prosedur_sections_count']}",
+    )
+    return {k: v for k, v in res.items() if k != "methods_context"}
 
 
 @app.post("/api/deconstruct")
@@ -467,6 +553,7 @@ async def api_generate(
     template_stem: str = Form(default=""),
     pdf_file: Optional[UploadFile] = File(default=None),
     csv_file: Optional[UploadFile] = File(default=None),
+    methods_file: Optional[UploadFile] = File(default=None),
     passcode: str = Form(default=""),
     judul_laporan: str = Form(default="LAPORAN AKHIR PRAKTIKUM FISIKA TANAH"),
     nama: str = Form(default="MAHASISWA PRAKTIKAN"),
@@ -581,6 +668,33 @@ async def api_generate(
             if csv_text:
                 merged_data = csv_text if not merged_data else f"{csv_text}\n"
 
+    eff_bahan_custom = bahan_custom
+    eff_alat_custom = alat_custom
+    eff_prosedur_custom = prosedur_custom
+    eff_waktu_custom = waktu_tempat_custom
+    if methods_file is not None and methods_file.filename and not any(
+        x.strip() for x in (eff_bahan_custom, eff_alat_custom, eff_prosedur_custom, eff_waktu_custom)
+    ):
+        m_bytes = await methods_file.read()
+        if m_bytes:
+            m_cfg = resolve_llm_config(
+                provider=eff_provider,
+                api_key=raw_key,
+                model=llm_model,
+                base_url=base_url,
+            )
+            extracted = extract_methods_from_upload(
+                filename=methods_file.filename,
+                file_bytes=m_bytes,
+                llm_config=m_cfg,
+                judul_laporan=judul_laporan,
+            )
+            if extracted.get("ok"):
+                eff_bahan_custom = extracted.get("bahan_text", "")
+                eff_alat_custom = extracted.get("alat_text", "")
+                eff_waktu_custom = extracted.get("waktu_tempat_text", "")
+                eff_prosedur_custom = extracted.get("prosedur_text", "")
+
     req = DraftRequest(
         template_jinja_path=str(chosen_jinja_path),
         judul_laporan=judul_laporan,
@@ -604,10 +718,10 @@ async def api_generate(
         api_key=raw_key,
         llm_model=llm_model,
         base_url=base_url,
-        bahan_custom=bahan_custom,
-        alat_custom=alat_custom,
-        prosedur_custom=prosedur_custom,
-        waktu_tempat_custom=waktu_tempat_custom,
+        bahan_custom=eff_bahan_custom,
+        alat_custom=eff_alat_custom,
+        prosedur_custom=eff_prosedur_custom,
+        waktu_tempat_custom=eff_waktu_custom,
     )
     try:
         res = synthesize_draft(req, outputs_dir=OUTPUTS_DIR)

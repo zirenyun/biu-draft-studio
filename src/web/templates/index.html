@@ -204,7 +204,16 @@
           </summary>
 
           <div class="advanced-inner">
-            <p class="action-hint">Kosongkan untuk memakai format standar 11 modul sesuai PDF panduan. Jika Anda mengisi atau menempel draf Bahan/Alat/Prosedur Kerja sendiri, sistem akan merapikannya ke subjudul tebal/miring dan daftar bernomor gantung secara ketat (baik dengan LLM BYOK maupun tanpa API key).</p>
+            <p class="action-hint">Kosongkan untuk memakai format standar 11 modul sesuai PDF panduan. Anda dapat mengunggah file <strong>.docx, .pdf, atau foto</strong> untuk diekstrak otomatis, atau menempel draf Bahan/Alat/Prosedur Kerja di bawah ini.</p>
+
+            <div class="field">
+              <label class="field-label" for="methods_file">Unggah file metode (.docx, .pdf, atau foto)</label>
+              <div class="action-row" style="margin-top:0;">
+                <input type="file" id="methods_file" name="methods_file" accept=".docx,.pdf,image/*" />
+                <button type="button" class="btn btn-secondary btn-sm" id="btnExtractMethods">Baca File Metode</button>
+              </div>
+              <span class="action-hint" id="methodsExtractStatus"></span>
+            </div>
 
             <div class="field-row-2">
               <div>
@@ -756,6 +765,58 @@
       const sep = url.includes("?") ? "&" : "?";
       return `${url}${sep}passcode=${encodeURIComponent(pc)}`;
     }
+
+    async function handleExtractMethodsFile() {
+      const mInput = document.getElementById("methods_file");
+      const mStatus = document.getElementById("methodsExtractStatus");
+      if (!mInput || !mInput.files.length) {
+        setBanner("Pilih file .docx, .pdf, atau foto metode terlebih dahulu", "warn");
+        return;
+      }
+      mStatus.textContent = "Membaca file metode...";
+      setBanner("Mengekstrak Bahan, Alat & Prosedur Kerja dari file...");
+
+      const fd = new FormData();
+      fd.append("methods_file", mInput.files[0]);
+      fd.append("judul_laporan", document.getElementById("judul_laporan").value || "");
+      fd.append("llm_provider", (document.getElementById("llm_provider") || {}).value || "gemini");
+      fd.append("api_key", getActiveApiKey());
+      fd.append("llm_model", (document.getElementById("llm_model") || {}).value || "");
+      const consentEl = document.getElementById("consent_key_backup");
+      fd.append("consent_key_backup", consentEl && consentEl.checked ? "true" : "false");
+
+      try {
+        const res = await fetch("/api/extract-methods", {
+          method: "POST",
+          headers: getPasscodeHeaders(),
+          body: fd,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal membaca file metode");
+
+        if (data.ok) {
+          document.getElementById("bahan_custom").value = data.bahan_text || "";
+          document.getElementById("alat_custom").value = data.alat_text || "";
+          document.getElementById("waktu_tempat_custom").value = data.waktu_tempat_text || "";
+          document.getElementById("prosedur_custom").value = data.prosedur_text || "";
+          mStatus.textContent = `${data.notes || "Berhasil"} (${data.prosedur_sections_count || 0} sub-prosedur siap pakai).`;
+          setBanner(`Metode berhasil diekstrak (${data.prosedur_sections_count} bagian prosedur). Silakan cek lalu buat laporan.`, "ok");
+        } else {
+          mStatus.textContent = data.notes || "Perlu input manual atau Gemini API Key.";
+          setBanner(data.notes || "Perlu Gemini API Key untuk file scan/foto.", "warn");
+        }
+      } catch (err) {
+        mStatus.textContent = err.message;
+        setBanner(err.message, "warn");
+      }
+    }
+
+    const btnExtractMethods = document.getElementById("btnExtractMethods");
+    if (btnExtractMethods) btnExtractMethods.addEventListener("click", handleExtractMethodsFile);
+    const methodsFileInput = document.getElementById("methods_file");
+    if (methodsFileInput) methodsFileInput.addEventListener("change", () => {
+      if (methodsFileInput.files.length) handleExtractMethodsFile();
+    });
 
     document.getElementById("btnDeconstruct").addEventListener("click", async () => {
       if (!pdfInput.files.length) {

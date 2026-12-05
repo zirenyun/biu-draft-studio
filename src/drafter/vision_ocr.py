@@ -107,18 +107,19 @@ def _prepare_jpeg_base64(image_bytes: bytes, max_dim: int = 1600) -> str:
         return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def _call_vision_llm(image_b64: str, config: LLMConfig) -> str:
+def _call_vision_llm(image_b64: str, config: LLMConfig, prompt: str | None = None) -> str:
     col_keys = [c["key"] for c in TABLE_COLUMNS]
-    prompt = (
-        "Baca seluruh angka dan nama sampel tanah pada foto tabel/catatan praktikum Fisika Tanah ini. "
-        "Kembalikan HANYA JSON valid tanpa markdown fence dengan struktur:\n"
-        '{"rows": [{"jenis_tanah": {"value": "...", "confidence": 0.95}, '
-        '"bd": {"value": "1.48", "confidence": 0.90}, ...}], "notes": "..."}\n'
-        f"Gunakan key kolom berikut bila terbaca: {', '.join(col_keys)}. "
-        "Beri skor confidence 0.0-1.0 secara jujur per sel: "
-        "< 0.65 jika tulisan tangan/angka buram, terpotong, atau meragukan; >= 0.85 jika sangat jelas. "
-        "Jangan mengarang angka; kosongkan string value jika sel kosong."
-    )
+    if prompt is None:
+        prompt = (
+            "Baca seluruh angka dan nama sampel tanah pada foto tabel/catatan praktikum Fisika Tanah ini. "
+            "Kembalikan HANYA JSON valid tanpa markdown fence dengan struktur:\n"
+            '{"rows": [{"jenis_tanah": {"value": "...", "confidence": 0.95}, '
+            '"bd": {"value": "1.48", "confidence": 0.90}, ...}], "notes": "..."}\n'
+            f"Gunakan key kolom berikut bila terbaca: {', '.join(col_keys)}. "
+            "Beri skor confidence 0.0-1.0 secara jujur per sel: "
+            "< 0.65 jika tulisan tangan/angka buram, terpotong, atau meragukan; >= 0.85 jika sangat jelas. "
+            "Jangan mengarang angka; kosongkan string value jika sel kosong."
+        )
 
     with httpx.Client(timeout=60.0) as client:
         if config.provider == "gemini":
