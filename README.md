@@ -1,3 +1,13 @@
+---
+title: BIU Draft Studio
+emoji: 📄
+colorFrom: green
+colorTo: gray
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # BIU Draft Studio
 
 Local-first & cloud-ready academic template deconstructor, live literature harvester (OpenAlex + Crossref), and BYOK `.docx` report auto-drafter.
@@ -52,9 +62,15 @@ Tanah gambut,0.22,1.45,210.5,265.0,,,,12.5,H4,55
 
 ### Opsi 1: Hugging Face Spaces (Docker, Gratis Rp 0, 16 GB RAM)
 1. Push repository ini ke GitHub (`templates_out/FORMAT_FISTAN_*`, `samples/FORMAT LAPORAN AKHIR FISTAN.pdf`, dan `assets/FORMAT_FISTAN_logo.jpeg` ikut tersimpan karena di-whitelist di `.gitignore`).
-2. Buat Space baru di Hugging Face dengan SDK **Docker** dan sambungkan ke repo GitHub.
-3. `Dockerfile` otomatis memakai user non-root UID 1000 dan port `7860`.
-4. (Opsional) Tambahkan secret `APP_PASSCODE` di Settings Space jika ingin membatasi akses tester.
+2. **Auto-deploy dari GitHub Actions (`.github/workflows/sync_hf_space.yml`)**: Tambahkan `HF_TOKEN` (Write token dari `huggingface.co/settings/tokens`) di GitHub Repo **Settings -> Secrets and variables -> Actions**, lalu jalankan workflow **Sync to Hugging Face Spaces** (atau push ke `main`).
+3. **Atau deploy langsung via script**:
+   ```powershell
+   $env:HF_TOKEN = "hf_..."
+   pip install huggingface_hub
+   python scripts/deploy_hf_space.py
+   ```
+4. `Dockerfile` otomatis memakai user non-root UID 1000 dan port `7860`.
+5. (Opsional) Tambahkan secret `APP_PASSCODE` di Space Settings (atau ikut otomatis tersinkron saat memakai `scripts/deploy_hf_space.py`).
 
 ### Opsi 2: Railway (`railway.toml`)
 1. Hubungkan repo GitHub ke Railway.
