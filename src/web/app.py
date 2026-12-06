@@ -906,9 +906,15 @@ def word_addin_install_windows(request: Request, local: bool = Query(default=Fal
         "    exit /b 1\r\n"
         ")\r\n"
         "\r\n"
-        "echo [3/3] Mendaftarkan DraftLab langsung ke Microsoft Word Desktop ...\r\n"
+        "echo [3/3] Mendaftarkan katalog UNC ke Microsoft Word Desktop ...\r\n"
+        'net share DraftLabCatalog="%CAT_DIR%" /GRANT:Everyone,READ >nul 2>&1\r\n'
+        'if not errorlevel 1 (\r\n'
+        '    set "UNC_URL=\\\\%COMPUTERNAME%\\DraftLabCatalog"\r\n'
+        ') else (\r\n'
+        '    set "UNC_URL=\\\\%COMPUTERNAME%\\C$%CAT_DIR:~2%"\r\n'
+        ')\r\n'
         'reg add "%REG_KEY%" /v "Id" /t REG_SZ /d "{9D6F4B20-3E51-4A84-B6E2-4C9A7F118D2A}" /f >nul\r\n'
-        'reg add "%REG_KEY%" /v "Url" /t REG_SZ /d "%CAT_DIR%" /f >nul\r\n'
+        'reg add "%REG_KEY%" /v "Url" /t REG_SZ /d "%UNC_URL%" /f >nul\r\n'
         'reg add "%REG_KEY%" /v "Flags" /t REG_DWORD /d 1 /f >nul\r\n'
         "\r\n"
         "echo.\r\n"

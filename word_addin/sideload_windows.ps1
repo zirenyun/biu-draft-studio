@@ -40,7 +40,25 @@ if (-not (Test-Path $SrcManifest)) {
 Copy-Item -Path $SrcManifest -Destination (Join-Path $CatalogDir "draftlab-word-manifest.xml") -Force
 
 $ComputerName = $env:COMPUTERNAME
-$CatalogUrl = $CatalogDir
+$DriveLetter = $CatalogDir.Substring(0, 1).ToUpper()
+$UncFallback = "\\$ComputerName\$DriveLetter`$$($CatalogDir.Substring(2))"
+
+# Word Desktop WAJIB memakai UNC network path (\\PC\Share), bukan C:\ atau D:\
+$ShareName = "DraftLabCatalog"
+$UncShare = "\\$ComputerName\$ShareName"
+$CatalogUrl = $UncFallback
+
+try {
+    $existingShare = net share $ShareName 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        $CatalogUrl = $UncShare
+    } elseif (Test-Path $UncFallback) {
+        $CatalogUrl = $UncFallback
+    }
+} catch {
+    $CatalogUrl = $UncFallback
+}
+
 New-Item -Path $RegPath -Force | Out-Null
 New-ItemProperty -Path $RegPath -Name "Id" -Value $CatalogGuid -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $RegPath -Name "Url" -Value $CatalogUrl -PropertyType String -Force | Out-Null
