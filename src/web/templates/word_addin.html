@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DraftLab untuk Microsoft Word</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/word_addin.css" />
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head>
+<body>
+  <div class="pane-shell">
+    <header class="pane-header">
+      <div class="header-row">
+        <a class="brand" href="/" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="8" y1="13" x2="16" y2="13" />
+            <line x1="8" y1="17" x2="13" y2="17" />
+          </svg>
+          <span>DraftLab Word</span>
+        </a>
+        <span class="host-pill" id="hostPill">
+          <span class="host-dot" aria-hidden="true"></span>
+          <span id="hostLabel">Mendeteksi Word...</span>
+        </span>
+      </div>
+
+      <nav class="tab-rail" role="tablist" aria-label="Menu asisten DraftLab">
+        <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="template" id="tabBtnTemplate">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <rect x="4" y="3" width="16" height="18" rx="2" />
+            <line x1="8" y1="8" x2="16" y2="8" />
+            <line x1="8" y1="12" x2="16" y2="12" />
+          </svg>
+          <span>Template</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="draft" id="tabBtnDraft">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+          </svg>
+          <span>Draf &amp; Sitasi</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="audit" id="tabBtnAudit">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M9 11l3 3L22 4" />
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+          </svg>
+          <span>Audit</span>
+        </button>
+      </nav>
+    </header>
+
+    {% if passcode_required %}
+    <div class="passcode-bar">
+      <label class="field-label" for="wordPasscode">Kode Akses (APP_PASSCODE)</label>
+      <input type="password" id="wordPasscode" placeholder="Masukkan kode akses" autocomplete="off" />
+    </div>
+    {% endif %}
+
+    <div class="status-bar" id="statusBar" role="status" aria-live="polite">
+      <span class="status-pulse" aria-hidden="true"></span>
+      <span id="statusMsg">Siap membantu di Microsoft Word (Pure OOXML A4 4-3-3-3)</span>
+    </div>
+
+    <main class="pane-main">
+      <!-- TAB 1: INSTANT PURE TEMPLATE BUILDER -->
+      <section class="tab-panel is-active" id="panelTemplate" role="tabpanel">
+        <div class="card">
+          <h2 class="card-title">Instant Pure Template Builder</h2>
+          <p class="card-sub">Bongkar PDF panduan menjadi dokumen Word A4 4-3-3-3 cm tanpa floating text box, lengkap dengan section break dan tabel native.</p>
+
+          <div class="field">
+            <label class="field-label" for="tplStem">Template siap pakai</label>
+            <select id="tplStem">
+              {% for tpl in templates %}
+              <option value="{{ tpl.stem }}">{{ tpl.stem }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="tplPdfFile">Atau unggah PDF panduan baru (.pdf)</label>
+            <input type="file" id="tplPdfFile" accept=".pdf,application/pdf" />
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="tplVariant">Jenis template</label>
+            <select id="tplVariant">
+              <option value="human" selected>HUMAN (Siap ketik manual di Word)</option>
+              <option value="jinja">JINJA (Template placeholder otomatis)</option>
+            </select>
+          </div>
+
+          <div class="btn-stack">
+            <button type="button" class="btn btn-primary" id="btnBuildTemplateNew">Buka Template di Tab Word Baru</button>
+            <button type="button" class="btn btn-secondary" id="btnBuildTemplateReplace">Timpa Isi Dokumen Aktif</button>
+          </div>
+        </div>
+
+        <div class="card" id="tplReceipt" style="display:none;">
+          <h3 class="card-title">Ringkasan Audit Template</h3>
+          <div class="metric-grid">
+            <div class="metric-box">
+              <div class="metric-k">Floating Box</div>
+              <div class="metric-v is-ok" id="tplFloating">0</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-k">Tabel Native</div>
+              <div class="metric-v" id="tplTables">0</div>
+            </div>
+          </div>
+          <a class="btn btn-secondary" id="tplDownloadFallback" href="#" style="width:100%;">Unduh Cadangan .docx</a>
+        </div>
+      </section>
+
+      <!-- TAB 2: AUTO-DRAFTING & CURSOR CITATIONS -->
+      <section class="tab-panel" id="panelDraft" role="tabpanel">
+        <div class="seg-toggle" role="tablist" aria-label="Mode Draf dan Sitasi">
+          <button type="button" class="seg-btn is-active" data-sub="full" id="subBtnFull">Draf Laporan Penuh</button>
+          <button type="button" class="seg-btn" data-sub="cite" id="subBtnCite">Sitasi di Kursor</button>
+        </div>
+
+        <!-- Sub-mode A: Full Auto-Draft -->
+        <div id="subFullDraft">
+          <div class="card">
+            <div class="field">
+              <label class="field-label" for="drTitle">Judul laporan</label>
+              <input type="text" id="drTitle" value="LAPORAN AKHIR PRAKTIKUM FISIKA TANAH" />
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="drKeywords">Kata kunci jurnal DOI</label>
+              <input type="text" id="drKeywords" value="soil bulk density, particle density, soil porosity" />
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="drData">Data pengamatan (teks singkat / CSV)</label>
+              <textarea id="drData" rows="3">Tanah mineral kasar: BD 1.48, PD 2.65, Porositas 44.15; Tanah mineral sedang: BD 1.24, PD 2.61, Porositas 52.49; Tanah gambut: BD 0.22, PD 1.45, Porositas 84.83</textarea>
+            </div>
+
+            <details class="drawer">
+              <summary><span>Scan foto catatan tabel (opsional)</span><span>+</span></summary>
+              <div class="drawer-body">
+                <div class="field">
+                  <input type="file" id="drPhotoFile" accept="image/*" />
+                </div>
+                <button type="button" class="btn btn-secondary" id="btnWordScanPhoto" style="width:100%;">Pindai Foto ke Data</button>
+                <p class="hint" id="drPhotoNote">Memeriksa ketajaman foto &amp; membaca angka (pakai Gemini BYOK bila diisi).</p>
+              </div>
+            </details>
+
+            <details class="drawer">
+              <summary><span>Bahan, Alat &amp; Prosedur kustom (.docx/.pdf/foto)</span><span>+</span></summary>
+              <div class="drawer-body">
+                <div class="field">
+                  <label class="field-label" for="drMethodsFile">Unggah file metode</label>
+                  <input type="file" id="drMethodsFile" accept=".docx,.pdf,image/*" />
+                </div>
+                <button type="button" class="btn btn-secondary" id="btnWordExtractMethods" style="width:100%;margin-bottom:8px;">Ekstrak File Metode</button>
+                <div class="field">
+                  <label class="field-label" for="drProsedurCustom">Prosedur Kerja (opsional)</label>
+                  <textarea id="drProsedurCustom" rows="3" placeholder="Kosongkan untuk standar 11 modul PDF..."></textarea>
+                </div>
+                <input type="hidden" id="drBahanCustom" value="" />
+                <input type="hidden" id="drAlatCustom" value="" />
+                <input type="hidden" id="drWaktuCustom" value="" />
+              </div>
+            </details>
+
+            <details class="drawer">
+              <summary><span>Identitas mahasiswa &amp; AI BYOK (opsional)</span><span>+</span></summary>
+              <div class="drawer-body">
+                <div class="field">
+                  <label class="field-label" for="drNama">Nama</label>
+                  <input type="text" id="drNama" value="BUDI SANTOSO" />
+                </div>
+                <div class="grid-2 field">
+                  <div>
+                    <label class="field-label" for="drNim">NIM</label>
+                    <input type="text" id="drNim" value="2310512110001" />
+                  </div>
+                  <div>
+                    <label class="field-label" for="drKelompok">Kelompok</label>
+                    <input type="text" id="drKelompok" value="KELOMPOK 1" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="drProvider">Mode penulisan</label>
+                  <select id="drProvider">
+                    <option value="fallback" selected>Gratis tanpa API Key (Sintesis Abstrak Live)</option>
+                    <option value="gemini">Gemini API (BYOK)</option>
+                    <option value="openai">OpenAI-compatible (BYOK)</option>
+                    <option value="groq">Groq (BYOK)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="drApiKey">API Key pribadi (opsional)</label>
+                  <input type="password" id="drApiKey" placeholder="AIza... (tidak disimpan plaintext)" autocomplete="off" />
+                </div>
+              </div>
+            </details>
+
+            <div class="btn-stack" style="margin-top:10px;">
+              <button type="button" class="btn btn-primary" id="btnDraftNew">Buat &amp; Buka di Tab Baru (Aman)</button>
+              <button type="button" class="btn btn-secondary" id="btnDraftReplace">Buat &amp; Timpa Dokumen Aktif</button>
+            </div>
+          </div>
+
+          <div class="card" id="drReceipt" style="display:none;">
+            <h3 class="card-title">Draf Selesai &amp; Terverifikasi</h3>
+            <div class="metric-grid">
+              <div class="metric-box">
+                <div class="metric-k">Floating Box</div>
+                <div class="metric-v is-ok" id="drFloating">0</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-k">Sitasi DOI</div>
+                <div class="metric-v is-ok" id="drSync">-</div>
+              </div>
+            </div>
+            <a class="btn btn-secondary" id="drDownloadFallback" href="#" style="width:100%;">Unduh Cadangan .docx</a>
+          </div>
+        </div>
+
+        <!-- Sub-mode B: Cursor Citations -->
+        <div id="subCursorCite" style="display:none;">
+          <div class="card">
+            <h2 class="card-title">Sitasi DOI Live di Kursor</h2>
+            <p class="card-sub">Cari jurnal nyata dari OpenAlex + Crossref (maks. 10 tahun terakhir), lalu sisipkan kutipan &amp; Daftar Pustaka langsung di kursor Word.</p>
+            <div class="field">
+              <label class="field-label" for="citeQuery">Topik atau penulis + tahun</label>
+              <input type="text" id="citeQuery" value="soil bulk density porosity" placeholder="mis. soil bulk density atau Rahman 2022" />
+            </div>
+            <div class="grid-2 field">
+              <div>
+                <label class="field-label" for="citeMin">Jumlah sumber</label>
+                <input type="number" id="citeMin" value="5" min="3" max="10" />
+              </div>
+              <div>
+                <label class="field-label" for="citeAge">Maks. umur (thn)</label>
+                <input type="number" id="citeAge" value="10" min="3" max="20" />
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary" id="btnSearchCite" style="width:100%;">Cari Jurnal DOI Live</button>
+          </div>
+
+          <div class="card" id="citeResultCard" style="display:none;">
+            <div class="btn-row" style="margin-bottom:8px;">
+              <button type="button" class="btn btn-secondary" id="btnInsertAllBib" style="flex:1;">Sisipkan Semua Daftar Pustaka</button>
+            </div>
+            <div class="cite-list" id="citeList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: LIVE AUDIT & AUTO-CORRECTOR -->
+      <section class="tab-panel" id="panelAudit" role="tabpanel">
+        <div class="card">
+          <h2 class="card-title">Audit &amp; Korektor Dokumen Aktif</h2>
+          <p class="card-sub">Pindai dokumen Word yang sedang terbuka untuk mendeteksi floating box, kertas/margin non-A4 4-3-3-3, callout tertinggal, serta sitasi yatim.</p>
+
+          <div class="btn-stack">
+            <button type="button" class="btn btn-primary" id="btnAuditActive">Pindai Dokumen Word Aktif</button>
+          </div>
+
+          <div class="field" id="browserAuditFallback" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--hairline);">
+            <label class="field-label" for="auditDocxFile">Atau unggah file .docx untuk diuji langsung</label>
+            <input type="file" id="auditDocxFile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+            <button type="button" class="btn btn-secondary" id="btnAuditFile" style="width:100%;margin-top:6px;">Audit File .docx Ini</button>
+          </div>
+        </div>
+
+        <div class="card" id="auditResultCard" style="display:none;">
+          <div class="score-row">
+            <div>
+              <div class="metric-k">Skor Kesehatan Dokumen</div>
+              <div style="font-size:12px;color:var(--ink-2);" id="auditStatusLabel">-</div>
+            </div>
+            <div class="score-num" id="auditScore">100</div>
+          </div>
+
+          <div class="metric-grid">
+            <div class="metric-box">
+              <div class="metric-k">Floating Container</div>
+              <div class="metric-v" id="audFloating">0</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-k">A4 4-3-3-3 cm</div>
+              <div class="metric-v" id="audA4">-</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-k">Sitasi Yatim</div>
+              <div class="metric-v" id="audOrphans">0</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-k">Pustaka Tak Dikutip</div>
+              <div class="metric-v" id="audUncited">0</div>
+            </div>
+          </div>
+
+          <div class="issue-list" id="auditIssuesList"></div>
+          <div id="auditOrphanBox" style="display:none;margin-top:8px;">
+            <div class="field-label">Perbaiki Sitasi Yatim (Cari DOI Live):</div>
+            <div id="auditOrphanList"></div>
+          </div>
+
+          <div class="btn-stack" id="autofixActions" style="margin-top:10px;">
+            <button type="button" class="btn btn-primary" id="btnAutofixNew">Koreksi Otomatis (Tab Baru Aman)</button>
+            <button type="button" class="btn btn-secondary" id="btnAutofixReplace">Koreksi &amp; Timpa Dokumen Ini</button>
+            <a class="btn btn-secondary" id="audDownloadFixed" href="#" style="display:none;">Unduh Versi Bersih .docx</a>
+          </div>
+          <div class="issue-list" id="autofixChangesList" style="margin-top:8px;"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="pane-footer">
+      <span>DraftLab · Pure OOXML</span>
+      <a href="{{ manifest_url }}" download="draftlab-word-manifest.xml">Unduh manifest.xml</a>
+    </footer>
+  </div>
+
+  <script>
+    const state = {
+      isWordHost: false,
+      hostKind: "browser",
+      lastAuditedBase64: "",
+      lastAuditedFilename: "dokumen_aktif.docx",
+      lastCiteItems: [],
+      lastCombinedBibOoxml: "",
+      lastCombinedBibPlain: "",
+    };
+
+    const statusBar = document.getElementById("statusBar");
+    const statusMsg = document.getElementById("statusMsg");
+    const hostPill = document.getElementById("hostPill");
+    const hostLabel = document.getElementById("hostLabel");
+
+    function setStatus(msg, kind = "") {
+      statusMsg.textContent = msg;
+      statusBar.className = "status-bar" + (kind ? " is-" + kind : "");
+    }
+
+    function getPasscode() {
+      const el = document.getElementById("wordPasscode");
+      return el ? el.value.trim() : "";
+    }
+
+    function getHeaders(extra = {}) {
+      const h = { ...extra };
+      const p = getPasscode();
+      if (p) h["X-App-Passcode"] = p;
+      return h;
+    }
+
+    function withPasscodeUrl(url) {
+      const p = getPasscode();
+      if (!p) return url;
+      const sep = url.includes("?") ? "&" : "?";
+      return `${url}${sep}passcode=${encodeURIComponent(p)}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // --- Office.js Initialization with graceful Browser Preview fallback ---
+    function initOfficeHost() {
+      let settled = false;
+      const fallbackTimer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          state.isWordHost = false;
+          state.hostKind = "browser";
+          hostLabel.textContent = "Preview Browser";
+        }
+      }, 1500);
+
+      if (typeof Office !== "undefined" && typeof Office.onReady === "function") {
+        Office.onReady((info) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(fallbackTimer);
+          if (info && info.host === Office.HostType.Word) {
+            state.isWordHost = true;
+            state.hostKind = (info.platform === Office.PlatformType.OfficeOnline) ? "word_web" : "word_desktop";
+            hostPill.classList.add("is-word");
+            hostLabel.textContent = state.hostKind === "word_web" ? "Word Web" : "Word Desktop";
+            setStatus("Terhubung ke Microsoft Word", "ok");
+          } else {
+            state.isWordHost = false;
+            state.hostKind = "browser";
+            hostLabel.textContent = "Preview Browser";
+          }
+        });
+      }
+    }
+    initOfficeHost();
+
+    // --- Tabs ---
+    function activateTab(tabName) {
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      document.getElementById("panelTemplate").classList.toggle("is-active", tabName === "template");
+      document.getElementById("panelDraft").classList.toggle("is-active", tabName === "draft");
+      document.getElementById("panelAudit").classList.toggle("is-active", tabName === "audit");
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => activateTab(btn.dataset.tab));
+    });
+
+    function activateSubDraft(mode) {
+      document.getElementById("subBtnFull").classList.toggle("is-active", mode === "full");
+      document.getElementById("subBtnCite").classList.toggle("is-active", mode === "cite");
+      document.getElementById("subFullDraft").style.display = mode === "full" ? "block" : "none";
+      document.getElementById("subCursorCite").style.display = mode === "cite" ? "block" : "none";
+    }
+    document.getElementById("subBtnFull").addEventListener("click", () => activateSubDraft("full"));
+    document.getElementById("subBtnCite").addEventListener("click", () => activateSubDraft("cite"));
+
+    // --- Word Document Interop Helpers ---
+    function triggerBrowserDownload(base64Docx, filename, downloadUrl) {
+      if (downloadUrl) {
+        const a = document.createElement("a");
+        a.href = withPasscodeUrl(downloadUrl);
+        a.download = filename || "DraftLab.docx";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+      const bin = atob(base64Docx);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename || "DraftLab.docx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    async function deliverDocxToWord(base64Docx, filename, downloadUrl, mode = "new") {
+      if (!state.isWordHost || typeof Word === "undefined") {
+        triggerBrowserDownload(base64Docx, filename, downloadUrl);
+        setStatus(`File ${filename} diunduh (Mode Preview Browser)`, "ok");
+        return;
+      }
+      if (mode === "new") {
+        try {
+          await Word.run(async (context) => {
+            const newDoc = context.application.createDocument(base64Docx);
+            newDoc.open();
+            await context.sync();
+          });
+          setStatus(`Dokumen bersih '${filename}' dibuka di tab Word baru`, "ok");
+          return;
+        } catch (err) {
+          // Word on the Web may restrict createDocument; fall back safely to replace/download
+          try {
+            await Word.run(async (context) => {
+              context.document.body.insertFileFromBase64(base64Docx, Word.InsertLocation.replace);
+              await context.sync();
+            });
+            setStatus(`Dokumen diterapkan ke Word (${filename})`, "ok");
+            return;
+          } catch (err2) {
+            triggerBrowserDownload(base64Docx, filename, downloadUrl);
+            setStatus(`Word Web membatasi pembukaan tab; file ${filename} diunduh sebagai cadangan`, "warn");
+            return;
+          }
+        }
+      } else {
+        await Word.run(async (context) => {
+          context.document.body.insertFileFromBase64(base64Docx, Word.InsertLocation.replace);
+          await context.sync();
+        });
+        setStatus(`Isi dokumen aktif diperbarui (${filename})`, "ok");
+      }
+    }
+
+    async function insertTextAtCursor(text) {
+      if (!state.isWordHost || typeof Word === "undefined") {
+        if (navigator.clipboard) await navigator.clipboard.writeText(text);
+        setStatus(`Disalin ke clipboard: ${text}`, "ok");
+        return;
+      }
+      await Word.run(async (context) => {
+        const range = context.document.getSelection();
+        range.insertText(text, Word.InsertLocation.replace);
+        await context.sync();
+      });
+      setStatus(`Disisipkan di kursor: ${text}`, "ok");
+    }
+
+    async function insertBibAtCursor(ooxml, plainText) {
+      if (!state.isWordHost || typeof Word === "undefined") {
+        if (navigator.clipboard) await navigator.clipboard.writeText(plainText);
+        setStatus("Daftar Pustaka disalin ke clipboard (Preview Browser)", "ok");
+        return;
+      }
+      try {
+        await Word.run(async (context) => {
+          const range = context.document.getSelection();
+          range.insertOoxml(ooxml, Word.InsertLocation.end);
+          await context.sync();
+        });
+        setStatus("Daftar Pustaka (Times New Roman, jurnal miring) disisipkan", "ok");
+      } catch (err) {
+        await Word.run(async (context) => {
+          const range = context.document.getSelection();
+          range.insertText("\n" + plainText, Word.InsertLocation.end);
+          await context.sync();
+        });
+        setStatus("Daftar Pustaka disisipkan sebagai teks", "ok");
+      }
+    }
+
+    function uint8ToBase64(bytes) {
+      let binary = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(binary);
+    }
+
+    function readActiveWordDocxBase64() {
+      return new Promise((resolve, reject) => {
+        if (!state.isWordHost || typeof Office === "undefined" || !Office.context || !Office.context.document) {
+          reject(new Error("Tidak terhubung ke Microsoft Word. Gunakan unggah file .docx di bawah."));
+          return;
+        }
+        Office.context.document.getFileAsync(Office.FileType.Compressed, { sliceSize: 65536 }, (res) => {
+          if (res.status !== Office.AsyncResultStatus.Succeeded) {
+            reject(new Error((res.error && res.error.message) || "Gagal membaca file aktif dari Word."));
+            return;
+          }
+          const file = res.value;
+          const sliceCount = file.sliceCount;
+          const slices = [];
+          let totalLen = 0;
+
+          function getNext(idx) {
+            if (idx >= sliceCount) {
+              file.closeAsync();
+              const merged = new Uint8Array(totalLen);
+              let offset = 0;
+              for (const s of slices) {
+                merged.set(s, offset);
+                offset += s.length;
+              }
+              resolve(uint8ToBase64(merged));
+              return;
+            }
+            file.getSliceAsync(idx, (sliceRes) => {
+              if (sliceRes.status !== Office.AsyncResultStatus.Succeeded) {
+                file.closeAsync();
+                reject(new Error("Gagal membaca potongan dokumen Word."));
+                return;
+              }
+              const arr = new Uint8Array(sliceRes.value.data);
+              slices.push(arr);
+              totalLen += arr.length;
+              getNext(idx + 1);
+            });
+          }
+          getNext(0);
+        });
+      });
+    }
+
+    // --- Tab 1: Template Builder ---
+    async function runTemplateBuild(mode) {
+      setStatus("Menyiapkan template Pure OOXML A4 4-3-3-3...", "busy");
+      const fd = new FormData();
+      fd.append("template_stem", document.getElementById("tplStem").value || "");
+      fd.append("variant", document.getElementById("tplVariant").value || "human");
+      const pdfInput = document.getElementById("tplPdfFile");
+      if (pdfInput.files.length) fd.append("pdf_file", pdfInput.files[0]);
+
+      try {
+        const res = await fetch("/api/word/template-base64", { method: "POST", headers: getHeaders(), body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal membangun template.");
+        const v = data.verification || {};
+        document.getElementById("tplFloating").textContent = String((v.txbx_count || 0) + (v.anchor_count || 0) + (v.vml_shape_count || 0) + (v.frame_pr_count || 0));
+        document.getElementById("tplTables").textContent = String(data.table_count || v.native_table_count || 0);
+        const dl = document.getElementById("tplDownloadFallback");
+        dl.href = withPasscodeUrl(data.download_url);
+        document.getElementById("tplReceipt").style.display = "block";
+        await deliverDocxToWord(data.base64_docx, data.filename, data.download_url, mode);
+      } catch (err) {
+        setStatus(err.message, "err");
+      }
+    }
+    document.getElementById("btnBuildTemplateNew").addEventListener("click", () => runTemplateBuild("new"));
+    document.getElementById("btnBuildTemplateReplace").addEventListener("click", () => runTemplateBuild("replace"));
+
+    // --- Tab 2: Photo Scan, Methods Extract, Auto-Draft & Cursor Citations ---
+    document.getElementById("btnWordScanPhoto").addEventListener("click", async () => {
+      const fIn = document.getElementById("drPhotoFile");
+      if (!fIn.files.length) {
+        setStatus("Pilih foto catatan tabel terlebih dahulu", "warn");
+        return;
+      }
+      setStatus("Memindai foto catatan pengamatan...", "busy");
+      const fd = new FormData();
+      fd.append("photo_file", fIn.files[0]);
+      fd.append("llm_provider", document.getElementById("drProvider").value);
+      fd.append("api_key", document.getElementById("drApiKey").value.trim());
+      try {
+        const res = await fetch("/api/scan-photo", { method: "POST", headers: getHeaders(), body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal memindai foto.");
+        document.getElementById("drPhotoNote").textContent = `Kejelasan ${data.overall_confidence}% (${data.mode}). ${data.notes || ""}`;
+        if (data.formatted_csv && data.mode !== "manual_assist") {
+          document.getElementById("drData").value = data.formatted_csv;
+        }
+        setStatus(data.needs_retake ? `Foto perlu dicek (${data.overall_confidence}%)` : `Data foto terbaca (${data.overall_confidence}%)`, data.needs_retake ? "warn" : "ok");
+      } catch (err) {
+        setStatus(err.message, "err");
+      }
+    });
+
+    document.getElementById("btnWordExtractMethods").addEventListener("click", async () => {
+      const mIn = document.getElementById("drMethodsFile");
+      if (!mIn.files.length) {
+        setStatus("Pilih file metode (.docx/.pdf/foto) terlebih dahulu", "warn");
+        return;
+      }
+      setStatus("Membaca Bahan, Alat & Prosedur Kerja...", "busy");
+      const fd = new FormData();
+      fd.append("methods_file", mIn.files[0]);
+      fd.append("judul_laporan", document.getElementById("drTitle").value);
+      fd.append("llm_provider", document.getElementById("drProvider").value);
+      fd.append("api_key", document.getElementById("drApiKey").value.trim());
+      try {
+        const res = await fetch("/api/extract-methods", { method: "POST", headers: getHeaders(), body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal membaca file metode.");
+        if (data.ok) {
+          document.getElementById("drBahanCustom").value = data.bahan_text || "";
+          document.getElementById("drAlatCustom").value = data.alat_text || "";
+          document.getElementById("drWaktuCustom").value = data.waktu_tempat_text || "";
+          document.getElementById("drProsedurCustom").value = data.prosedur_text || "";
+          setStatus(`Metode terbaca (${data.prosedur_sections_count} sub-prosedur siap pakai)`, "ok");
+        } else {
+          setStatus(data.notes || "Perlu Gemini API Key untuk file scan/foto", "warn");
+        }
+      } catch (err) {
+        setStatus(err.message, "err");
+      }
+    });
+
+    async function runFullDraft(mode) {
+      setStatus("Menarik jurnal DOI live & menyusun laporan organik...", "busy");
+      const fd = new FormData();
+      fd.append("template_stem", document.getElementById("tplStem").value || "FORMAT_FISTAN");
+      fd.append("judul_laporan", document.getElementById("drTitle").value);
+      fd.append("topik_keywords", document.getElementById("drKeywords").value);
+      fd.append("data_pengamatan", document.getElementById("drData").value);
+      fd.append("nama", document.getElementById("drNama").value);
+      fd.append("nim", document.getElementById("drNim").value);
+      fd.append("kelompok", document.getElementById("drKelompok").value);
+      fd.append("llm_provider", document.getElementById("drProvider").value);
+      fd.append("api_key", document.getElementById("drApiKey").value.trim());
+      fd.append("bahan_custom", document.getElementById("drBahanCustom").value);
+      fd.append("alat_custom", document.getElementById("drAlatCustom").value);
+      fd.append("waktu_tempat_custom", document.getElementById("drWaktuCustom").value);
+      fd.append("prosedur_custom", document.getElementById("drProsedurCustom").value);
+      const mIn = document.getElementById("drMethodsFile");
+      if (mIn.files.length && !document.getElementById("drProsedurCustom").value.trim()) {
+        fd.append("methods_file", mIn.files[0]);
+      }
+
+      try {
+        const res = await fetch("/api/word/draft-base64", { method: "POST", headers: getHeaders(), body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal menyusun laporan.");
+        const v = data.docx_verification || {};
+        const sync = data.citation_sync || {};
+        document.getElementById("drFloating").textContent = String((v.txbx_count || 0) + (v.anchor_count || 0));
+        document.getElementById("drSync").textContent = `${sync.cited_count || 0}/${sync.total_references || 0}`;
+        document.getElementById("drDownloadFallback").href = withPasscodeUrl(data.download_url);
+        document.getElementById("drReceipt").style.display = "block";
+        await deliverDocxToWord(data.base64_docx, data.filename, data.download_url, mode);
+      } catch (err) {
+        setStatus(err.message, "err");
+      }
+    }
+    document.getElementById("btnDraftNew").addEventListener("click", () => runFullDraft("new"));
+    document.getElementById("btnDraftReplace").addEventListener("click", () => runFullDraft("replace"));
+
+    async function runCiteSearch(overrideQuery = "") {
+      const qInput = document.getElementById("citeQuery");
+      if (overrideQuery) qInput.value = overrideQuery;
+      const query = qInput.value.trim();
+      if (!query) {
+        setStatus("Isi kata kunci pencarian jurnal terlebih dahulu", "warn");
+        return;
+      }
+      setStatus("Mencari jurnal terverifikasi DOI (OpenAlex + Crossref)...", "busy");
+      try {
+        const res = await fetch("/api/word/cite-snippet", {
+          method: "POST",
+          headers: getHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            query,
+            min_sources: parseInt(document.getElementById("citeMin").value || "5", 10),
+            max_age_years: parseInt(document.getElementById("citeAge").value || "10", 10),
+            deep_read_oa: false,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal mencari jurnal DOI.");
+        state.lastCiteItems = data.items || [];
+        state.lastCombinedBibOoxml = data.combined_bib_ooxml || "";
+        state.lastCombinedBibPlain = data.combined_bib_plain || "";
+
+        const listEl = document.getElementById("citeList");
+        listEl.innerHTML = state.lastCiteItems.map((it, idx) => `
+          <div class="cite-card">
+            <div class="cite-head">
+              <span class="cite-key">${escapeHtml(it.in_text_key)}</span>
+              <span class="metric-k">${escapeHtml(it.year)}</span>
+            </div>
+            <div class="cite-title">${escapeHtml(it.title)}</div>
+            <div class="cite-meta">${escapeHtml(it.journal)} · ${escapeHtml(it.doi)}</div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-ghost" data-act="cite" data-idx="${idx}">+ Sitasi Teks</button>
+              <button type="button" class="btn btn-ghost" data-act="bib" data-idx="${idx}">+ Daftar Pustaka</button>
+            </div>
+          </div>
+        `).join("");
+
+        listEl.querySelectorAll("button[data-act]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const item = state.lastCiteItems[Number(btn.dataset.idx)];
+            if (!item) return;
+            if (btn.dataset.act === "cite") {
+              await insertTextAtCursor(item.in_text_key);
+            } else {
+              await insertBibAtCursor(item.bib_ooxml, item.plain_bibliography);
+            }
+          });
+        });
+
+        document.getElementById("citeResultCard").style.display = "block";
+        setStatus(`Ditemukan ${state.lastCiteItems.length} jurnal ber-DOI valid`, "ok");
+      } catch (err) {
+        setStatus(err.message, "err");
+      }
+    }
+    document.getElementById("btnSearchCite").addEventListener("click", () => runCiteSearch());
+    document.getElementById("btnInsertAllBib").addEventListener("click", async () => {
+      if (!state.lastCombinedBibOoxml) return;
+      await insertBibAtCursor(state.lastCombinedBibOoxml, state.lastCombinedBibPlain);
+    });
+
+    // --- Tab 3: Live Audit & Auto-Fix ---
+    function renderAuditReport(rep) {
+      document.getElementById("auditResultCard").style.display = "block";
+      document.getElementById("auditScore").textContent = `${rep.health_score}/100`;
+      document.getElementById("auditStatusLabel").textContent = rep.ooxml_passed && rep.citations.synced
+        ? "Lolos Pure OOXML & Sitasi Sinkron"
+        : (rep.can_autofix_ooxml ? "Ditemukan masalah format — siap Koreksi Otomatis" : "Periksa sinkronisasi sitasi");
+
+      const flEl = document.getElementById("audFloating");
+      flEl.textContent = String(rep.floating_total || 0);
+      flEl.className = "metric-v " + (rep.floating_total === 0 ? "is-ok" : "is-err");
+
+      const allA4 = (rep.ooxml.sections_audit || []).every((s) => s.is_a4_4333);
+      const a4El = document.getElementById("audA4");
+      a4El.textContent = allA4 ? "OK" : "Perlu Fix";
+      a4El.className = "metric-v " + (allA4 ? "is-ok" : "is-err");
+
+      const orphCount = (rep.citations.orphan_citations || []).length;
+      const orphEl = document.getElementById("audOrphans");
+      orphEl.textContent = String(orphCount);
+      orphEl.className = "metric-v " + (orphCount === 0 ? "is-ok" : "is-err");
+
+      const uncCount = (rep.citations.uncited_bibliography || []).length;
+      const uncEl = document.getElementById("audUncited");
+      uncEl.textContent = String(uncCount);
+      uncEl.className = "metric-v " + (uncCount === 0 ? "is-ok" : "is-err");
+
+      const issuesEl = document.getElementById("auditIssuesList");
+      const issues = rep.issues || [];
+      if (!issues.length) {
+        issuesEl.innerHTML = '<div class="issue-item"><div class="issue-title">Dokumen bersih</div><div class="issue-detail">0 floating box, semua section A4 4-3-3-3 cm, dan tidak ada sitasi yatim.</div></div>';
+      } else {
+        issuesEl.innerHTML = issues.map((iss) => `
+          <div class="issue-item sev-${escapeHtml(iss.severity)}">
+            <div class="issue-title">${escapeHtml(iss.title)}</div>
+            <div class="issue-detail">${escapeHtml(iss.detail)}</div>
+          </div>
+        `).join("");
+      }
+
+      const orphanBox = document.getElementById("auditOrphanBox");
+      const orphanList = document.getElementById("auditOrphanList");
+      const orphans = rep.citations.orphan_citations || [];
+      if (orphans.length) {
+        orphanBox.style.display = "block";
+        orphanList.innerHTML = orphans.map((o) => `
+          <div class="orphan-row">
+            <span>${escapeHtml(o.citation)}</span>
+            <button type="button" class="btn btn-ghost" data-q="${escapeHtml(o.suggested_query)}">Cari DOI Live</button>
+          </div>
+        `).join("");
+        orphanList.querySelectorAll("button[data-q]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activateTab("draft");
+            activateSubDraft("cite");
+            runCiteSearch(btn.dataset.q);
+          });
+        });
+      } else {
+        orphanBox.style.display = "none";
+      }
+    }
+
+    async function sendAuditPayload(formData) {
+      setStatus("Mengaudit struktur OOXML & sinkronisasi sitasi...", "busy");
+      const res = await fetch("/api/word/audit", { method: "POST", headers: getHeaders(), body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Gagal mengaudit dokumen.");
+      renderAuditReport(data);
+      setStatus(`Audit selesai — Skor ${data.health_score}/100`, data.health_score >= 85 ? "ok" : "warn");
+    }
+
+    document.getElementById("btnAuditActive").addEventListener("click", async () => {
+      try {
+        setStatus("Membaca dokumen aktif dari Microsoft Word...", "busy");
+        const b64 = await readActiveWordDocxBase64();
+        state.lastAuditedBase64 = b64;
+        state.lastAuditedFilename = "dokumen_aktif.docx";
+        const fd = new FormData();
+        fd.append("base64_docx", b64);
+        fd.append("filename", state.lastAuditedFilename);
+        await sendAuditPayload(fd);
+      } catch (err) {
+        setStatus(err.message, "warn");
+      }
+    });
+
+    document.getElementById("btnAuditFile").addEventListener("click", async () => {
+      const fIn = document.getElementById("auditDocxFile");
+      if (!fIn.files.length) {
+        setStatus("Pilih file .docx terlebih dahulu", "warn");
+        return;
+      }
+      try {
+        const file = fIn.files[0];
+        const buf = new Uint8Array(await file.arrayBuffer());
+        state.lastAuditedBase64 = uint8ToBase64(buf);
+        state.lastAuditedFilename = file.name;
+        const fd = new FormData();
+        fd.append("docx_file", file);
+        await sendAuditPayload(fd);
+      } catch (err) {
+        setStatus(err.message, "err");
+      }
+    });
+
+    async function runAutofix(mode) {
+      try {
+        let b64 = state.lastAuditedBase64;
+        let fname = state.lastAuditedFilename;
+        if (!b64 && state.isWordHost) {
+          b64 = await readActiveWordDocxBase64();
+          fname = "dokumen_aktif.docx";
+        }
+        if (!b64) {
+          setStatus("Pindai dokumen aktif atau pilih file .docx terlebih dahulu", "warn");
+          return;
+        }
+        setStatus("Membersihkan floating container & menyeragamkan A4 4-3-3-3...", "busy");
+        const fd = new FormData();
+        fd.append("base64_docx", b64);
+        fd.append("filename", fname);
+
+        const res = await fetch("/api/word/autofix", { method: "POST", headers: getHeaders(), body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal melakukan koreksi otomatis.");
+
+        renderAuditReport(data.after_audit);
+        const dl = document.getElementById("audDownloadFixed");
+        dl.href = withPasscodeUrl(data.download_url);
+        dl.style.display = "inline-flex";
+
+        const chEl = document.getElementById("autofixChangesList");
+        chEl.innerHTML = (data.changes_applied || []).map((c) => `
+          <div class="issue-item"><div class="issue-detail">${escapeHtml(c)}</div></div>
+        `).join("");
+
+        await deliverDocxToWord(data.fixed_base64, data.filename, data.download_url, mode);
+      } catch (err) {
+        setStatus(err.message, "err");
+      }
+    }
+
+    document.getElementById("btnAutofixNew").addEventListener("click", () => runAutofix("new"));
+    document.getElementById("btnAutofixReplace").addEventListener("click", () => runAutofix("replace"));
+  </script>
+</body>
+</html>

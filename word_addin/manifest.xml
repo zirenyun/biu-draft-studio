@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<OfficeApp
+  xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+  xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+  xsi:type="TaskPaneApp">
+  <Id>c8d3f2a1-7b4e-4d91-9e5a-2f6c8b1a4e73</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>DraftLab</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="DraftLab"/>
+  <Description DefaultValue="Asisten laporan akademik Pure OOXML, sitasi DOI live, dan auditor dokumen langsung di Microsoft Word."/>
+  <IconUrl DefaultValue="https://biu-draft-studio-production.up.railway.app/static/word-addin/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://biu-draft-studio-production.up.railway.app/static/word-addin/icon-64.png"/>
+  <SupportUrl DefaultValue="https://biu-draft-studio-production.up.railway.app/"/>
+  <AppDomains>
+    <AppDomain>https://biu-draft-studio-production.up.railway.app</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Document"/>
+  </Hosts>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://biu-draft-studio-production.up.railway.app/word-addin"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Document">
+        <DesktopFormFactor>
+          <GetStarted>
+            <Title resid="GetStarted.Title"/>
+            <Description resid="GetStarted.Description"/>
+            <LearnMoreUrl resid="GetStarted.LearnMoreUrl"/>
+          </GetStarted>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="DraftLab.Group">
+                <Label resid="CommandsGroup.Label"/>
+                <Icon>
+                  <bt:Image size="16" resid="Icon.16x16"/>
+                  <bt:Image size="32" resid="Icon.32x32"/>
+                  <bt:Image size="80" resid="Icon.80x80"/>
+                </Icon>
+                <Control xsi:type="Button" id="DraftLab.OpenPaneButton">
+                  <Label resid="TaskpaneButton.Label"/>
+                  <Supertip>
+                    <Title resid="TaskpaneButton.Label"/>
+                    <Description resid="TaskpaneButton.Tooltip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16x16"/>
+                    <bt:Image size="32" resid="Icon.32x32"/>
+                    <bt:Image size="80" resid="Icon.80x80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>DraftLabPaneId</TaskpaneId>
+                    <SourceLocation resid="Taskpane.Url"/>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icon.16x16" DefaultValue="https://biu-draft-studio-production.up.railway.app/static/word-addin/icon-16.png"/>
+        <bt:Image id="Icon.32x32" DefaultValue="https://biu-draft-studio-production.up.railway.app/static/word-addin/icon-32.png"/>
+        <bt:Image id="Icon.80x80" DefaultValue="https://biu-draft-studio-production.up.railway.app/static/word-addin/icon-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="GetStarted.LearnMoreUrl" DefaultValue="https://biu-draft-studio-production.up.railway.app/"/>
+        <bt:Url id="Taskpane.Url" DefaultValue="https://biu-draft-studio-production.up.railway.app/word-addin"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="GetStarted.Title" DefaultValue="DraftLab siap di Word"/>
+        <bt:String id="CommandsGroup.Label" DefaultValue="DraftLab"/>
+        <bt:String id="TaskpaneButton.Label" DefaultValue="Buka DraftLab"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="GetStarted.Description" DefaultValue="Klik tab Home lalu tombol Buka DraftLab untuk membuat template Pure OOXML, menyisipkan sitasi DOI live, dan mengaudit dokumen aktif."/>
+        <bt:String id="TaskpaneButton.Tooltip" DefaultValue="Buka panel asisten DraftLab: Template PDF murni, Auto-Drafting + Sitasi DOI Live, serta Audit dan Koreksi Otomatis dokumen Word."/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

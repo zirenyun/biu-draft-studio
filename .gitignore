@@ -9,6 +9,7 @@ __pycache__/
 .env
 data/*.db
 data/*.db-*
+word_addin/catalog/
 
 # Generated draft outputs (kept ephemeral / cleaned after 2 hours)
 outputs/*.docx

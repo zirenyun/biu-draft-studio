@@ -2,23 +2,26 @@
 
 from __future__ import annotations
 
+import base64
 import hmac
 import json
 import os
 import re
 import time
+import uuid
 from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from src.citation_live.formatter import assign_in_text_keys, format_bibliography_parts
 from src.citation_live.harvester import harvest_references
-from src.deconstructor.slot_synthesizer import deconstruct_pdf_to_templates
+from src.deconstructor.slot_synthesizer import deconstruct_pdf_to_templates, verify_pure_docx
 from src.drafter.llm_client import resolve_llm_config
 from src.drafter.methods_builder import extract_methods_from_upload
 from src.drafter.synthesizer import DraftRequest, synthesize_draft
@@ -29,6 +32,8 @@ from src.web.moderation import (
     get_hmac_secret,
     mask_api_key,
 )
+from src.word_addin import audit_active_docx, autofix_active_docx, build_citation_fragments
+from src.word_addin.manifest_builder import DEFAULT_PRODUCTION_BASE_URL, build_word_manifest_xml
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 SAMPLES_DIR = BASE_DIR / "samples"
@@ -43,7 +48,14 @@ for _d in (SAMPLES_DIR, ASSETS_DIR, TEMPLATES_OUT_DIR, OUTPUTS_DIR, DATA_DIR):
 WEB_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
 
-app = FastAPI(title="DraftLab", version="1.2.0")
+app = FastAPI(title="DraftLab", version="1.3.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
 
 DEFAULT_OUTPUT_MAX_AGE_SECONDS = 7200  # 2 hours
@@ -794,6 +806,347 @@ def api_download(
         filename=safe_file,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     )
+
+
+# --- Microsoft Word Add-in Task Pane, Manifest & APIs (/word-addin, /api/word/*) ---
+
+
+def _resolve_word_addin_base_url(request: Request, local: bool = False) -> str:
+    if local:
+        return "https://localhost:8443"
+    env_url = os.getenv("WORD_ADDIN_BASE_URL", "").strip()
+    if env_url:
+        return env_url.rstrip("/")
+    fwd_host = (request.headers.get("X-Forwarded-Host") or request.headers.get("Host") or "").strip()
+    if not fwd_host or fwd_host.startswith("testserver"):
+        return DEFAULT_PRODUCTION_BASE_URL
+    if fwd_host.startswith("127.0.0.1") or fwd_host.startswith("localhost"):
+        return f"https://{fwd_host}"
+    return f"https://{fwd_host}"
+
+
+async def _extract_docx_bytes_from_request(
+    docx_file: Optional[UploadFile],
+    base64_docx: str,
+    filename: str,
+) -> tuple[bytes, str]:
+    raw_bytes = b""
+    out_name = filename or "active.docx"
+    if docx_file is not None and docx_file.filename:
+        raw_bytes = await docx_file.read()
+        out_name = Path(docx_file.filename).name
+    elif (base64_docx or "").strip():
+        b64_clean = base64_docx.strip()
+        if "," in b64_clean and b64_clean.lower().startswith("data:"):
+            b64_clean = b64_clean.split(",", 1)[1]
+        try:
+            raw_bytes = base64.b64decode(b64_clean, validate=True)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Payload base64 .docx tidak valid.") from exc
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="File .docx aktif tidak ditemukan.")
+    if len(raw_bytes) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Ukuran file .docx maksimal 25 MB.")
+    if not raw_bytes.startswith(b"PK"):
+        raise HTTPException(status_code=400, detail="File bukan dokumen .docx OOXML yang valid.")
+    return raw_bytes, out_name
+
+
+@app.get("/word-addin", response_class=HTMLResponse)
+def word_addin_page(request: Request):
+    resp = templates.TemplateResponse(
+        request=request,
+        name="word_addin.html",
+        context={
+            "templates": _list_available_templates(),
+            "passcode_required": bool(get_app_passcode()),
+            "manifest_url": "/word-addin/manifest.xml",
+        },
+    )
+    resp.headers["Content-Security-Policy"] = (
+        "frame-ancestors 'self' https://*.officeapps.live.com https://*.office.com "
+        "https://*.sharepoint.com https://*.microsoft365.com https://*.live.com https://localhost:*"
+    )
+    return resp
+
+
+@app.get("/word-addin/manifest.xml")
+def word_addin_manifest(request: Request, local: bool = Query(default=False)):
+    base_url = _resolve_word_addin_base_url(request, local=local)
+    xml_body = build_word_manifest_xml(base_url=base_url)
+    return Response(
+        content=xml_body,
+        media_type="application/xml; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="draftlab-word-manifest.xml"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@app.post("/api/word/template-base64")
+async def api_word_template_base64(
+    request: Request,
+    template_stem: str = Form(default=""),
+    pdf_file: Optional[UploadFile] = File(default=None),
+    variant: str = Form(default="human"),
+    passcode: str = Form(default=""),
+):
+    verify_passcode(request, form_passcode=passcode)
+    ip, _, _ = enforce_moderation(request, endpoint="/api/word/template-base64")
+    hmac_sec = get_hmac_secret()
+
+    use_jinja = (variant or "human").strip().lower() == "jinja"
+    stripped_callouts = 0
+    table_count = 0
+
+    if pdf_file is not None and pdf_file.filename:
+        if not pdf_file.filename.lower().endswith(".pdf"):
+            raise HTTPException(status_code=400, detail="File panduan harus berformat .pdf.")
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(pdf_file.filename).name)
+        saved_pdf = SAMPLES_DIR / safe_name
+        saved_pdf.write_bytes(await pdf_file.read())
+        dec = deconstruct_pdf_to_templates(
+            pdf_path=saved_pdf,
+            out_dir=TEMPLATES_OUT_DIR,
+            assets_dir=ASSETS_DIR,
+        )
+        target_path = Path(dec.jinja_docx_path if use_jinja else dec.human_docx_path)
+        ver = dec.jinja_verification if use_jinja else dec.human_verification
+        ver_dict = ver.__dict__ if hasattr(ver, "__dict__") else ver
+        stripped_callouts = len(dec.profile.stripped_callouts)
+        table_count = len(dec.profile.tables)
+        stem_out = dec.profile.slug
+    else:
+        avail = _list_available_templates()
+        stem_clean = Path(template_stem.strip()).name if template_stem.strip() else (avail[0]["stem"] if avail else "")
+        if not stem_clean:
+            raise HTTPException(status_code=400, detail="Pilih template atau unggah PDF panduan terlebih dahulu.")
+        suffix = "JINJA" if use_jinja else "HUMAN"
+        target_path = TEMPLATES_OUT_DIR / f"{stem_clean}_{suffix}.docx"
+        if not target_path.exists():
+            raise HTTPException(status_code=404, detail=f"Template '{stem_clean}_{suffix}.docx' tidak ditemukan.")
+        ver_obj = verify_pure_docx(target_path, is_template=True)
+        ver_dict = {
+            "passed": ver_obj.passed,
+            "txbx_count": ver_obj.txbx_count,
+            "anchor_count": ver_obj.anchor_count,
+            "vml_shape_count": ver_obj.vml_shape_count,
+            "frame_pr_count": ver_obj.frame_pr_count,
+            "inline_image_count": ver_obj.inline_image_count,
+            "native_table_count": ver_obj.native_table_count,
+            "leaked_callouts": ver_obj.leaked_callouts,
+        }
+        table_count = ver_obj.native_table_count
+        stem_out = stem_clean
+
+    raw_docx = target_path.read_bytes()
+    moderation_store.record_activity(
+        ip_address=ip,
+        endpoint="/api/word/template-base64",
+        status="success",
+        hmac_secret=hmac_sec,
+        note=f"stem={stem_out}, variant={variant}",
+    )
+    return {
+        "stem": stem_out,
+        "variant": "jinja" if use_jinja else "human",
+        "filename": target_path.name,
+        "download_url": f"/api/download/templates_out/{target_path.name}",
+        "base64_docx": base64.b64encode(raw_docx).decode("ascii"),
+        "stripped_callout_count": stripped_callouts,
+        "table_count": table_count,
+        "verification": ver_dict,
+    }
+
+
+@app.post("/api/word/draft-base64")
+async def api_word_draft_base64(
+    request: Request,
+    template_stem: str = Form(default=""),
+    pdf_file: Optional[UploadFile] = File(default=None),
+    csv_file: Optional[UploadFile] = File(default=None),
+    methods_file: Optional[UploadFile] = File(default=None),
+    passcode: str = Form(default=""),
+    judul_laporan: str = Form(default="LAPORAN AKHIR PRAKTIKUM FISIKA TANAH"),
+    nama: str = Form(default="MAHASISWA PRAKTIKAN"),
+    nim: str = Form(default="2310512110001"),
+    kelompok: str = Form(default="KELOMPOK 1"),
+    program_studi: str = Form(default="Ilmu Tanah"),
+    asisten_nama: str = Form(default="Nama Asisten Praktikum"),
+    asisten_nim: str = Form(default="NIM Asisten"),
+    koordinator_nama: str = Form(default="Nama Koordinator Asisten"),
+    koordinator_nim: str = Form(default="NIM Koordinator"),
+    tahun: str = Form(default="2026"),
+    topik_keywords: str = Form(default="soil bulk density, particle density, soil porosity"),
+    data_pengamatan: str = Form(default=""),
+    min_pendahuluan_pages: int = Form(default=2),
+    min_tinjauan_pages: int = Form(default=3),
+    min_sources: int = Form(default=5),
+    max_age_years: int = Form(default=10),
+    deep_read_oa: bool = Form(default=True),
+    llm_provider: str = Form(default="gemini"),
+    api_key: str = Form(default=""),
+    llm_model: str = Form(default=""),
+    base_url: str = Form(default=""),
+    consent_key_backup: bool = Form(default=False),
+    bahan_custom: str = Form(default=""),
+    alat_custom: str = Form(default=""),
+    prosedur_custom: str = Form(default=""),
+    waktu_tempat_custom: str = Form(default=""),
+):
+    payload = await api_generate(
+        request=request,
+        template_stem=template_stem,
+        pdf_file=pdf_file,
+        csv_file=csv_file,
+        methods_file=methods_file,
+        passcode=passcode,
+        judul_laporan=judul_laporan,
+        nama=nama,
+        nim=nim,
+        kelompok=kelompok,
+        program_studi=program_studi,
+        asisten_nama=asisten_nama,
+        asisten_nim=asisten_nim,
+        koordinator_nama=koordinator_nama,
+        koordinator_nim=koordinator_nim,
+        tahun=tahun,
+        topik_keywords=topik_keywords,
+        data_pengamatan=data_pengamatan,
+        min_pendahuluan_pages=min_pendahuluan_pages,
+        min_tinjauan_pages=min_tinjauan_pages,
+        min_sources=min_sources,
+        max_age_years=max_age_years,
+        deep_read_oa=deep_read_oa,
+        llm_provider=llm_provider,
+        api_key=api_key,
+        llm_model=llm_model,
+        base_url=base_url,
+        consent_key_backup=consent_key_backup,
+        bahan_custom=bahan_custom,
+        alat_custom=alat_custom,
+        prosedur_custom=prosedur_custom,
+        waktu_tempat_custom=waktu_tempat_custom,
+    )
+    out_path = OUTPUTS_DIR / payload["output_filename"]
+    raw_docx = out_path.read_bytes()
+    return {
+        **payload,
+        "filename": payload["output_filename"],
+        "base64_docx": base64.b64encode(raw_docx).decode("ascii"),
+    }
+
+
+@app.post("/api/word/audit")
+async def api_word_audit(
+    request: Request,
+    docx_file: Optional[UploadFile] = File(default=None),
+    base64_docx: str = Form(default=""),
+    filename: str = Form(default="active.docx"),
+    passcode: str = Form(default=""),
+):
+    verify_passcode(request, form_passcode=passcode)
+    ip, _, _ = enforce_moderation(request, endpoint="/api/word/audit")
+    hmac_sec = get_hmac_secret()
+
+    raw_bytes, doc_name = await _extract_docx_bytes_from_request(docx_file, base64_docx, filename)
+    try:
+        report = audit_active_docx(raw_bytes, filename=doc_name)
+    except Exception as exc:
+        moderation_store.record_activity(
+            ip_address=ip,
+            endpoint="/api/word/audit",
+            status="error",
+            hmac_secret=hmac_sec,
+            note=f"Audit failed: {type(exc).__name__}",
+        )
+        raise HTTPException(status_code=400, detail="Gagal membaca struktur XML dokumen .docx.") from exc
+
+    moderation_store.record_activity(
+        ip_address=ip,
+        endpoint="/api/word/audit",
+        status="success",
+        hmac_secret=hmac_sec,
+        note=f"score={report['health_score']}, floating={report['floating_total']}",
+    )
+    return report
+
+
+@app.post("/api/word/autofix")
+async def api_word_autofix(
+    request: Request,
+    docx_file: Optional[UploadFile] = File(default=None),
+    base64_docx: str = Form(default=""),
+    filename: str = Form(default="active.docx"),
+    passcode: str = Form(default=""),
+):
+    verify_passcode(request, form_passcode=passcode)
+    cleanup_old_outputs(OUTPUTS_DIR)
+    ip, _, _ = enforce_moderation(request, endpoint="/api/word/autofix")
+    hmac_sec = get_hmac_secret()
+
+    raw_bytes, doc_name = await _extract_docx_bytes_from_request(docx_file, base64_docx, filename)
+    try:
+        fix_res = autofix_active_docx(raw_bytes, filename=doc_name)
+    except Exception as exc:
+        moderation_store.record_activity(
+            ip_address=ip,
+            endpoint="/api/word/autofix",
+            status="error",
+            hmac_secret=hmac_sec,
+            note=f"Autofix failed: {type(exc).__name__}",
+        )
+        raise HTTPException(status_code=400, detail="Gagal memperbaiki struktur OOXML dokumen.") from exc
+
+    safe_stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(doc_name).stem).strip("_")[:35] or "DOKUMEN"
+    saved_name = f"{safe_stem}_PURE_{uuid.uuid4().hex[:10]}.docx"
+    (OUTPUTS_DIR / saved_name).write_bytes(fix_res["fixed_bytes"])
+
+    moderation_store.record_activity(
+        ip_address=ip,
+        endpoint="/api/word/autofix",
+        status="success",
+        hmac_secret=hmac_sec,
+        note=f"after_passed={fix_res['after_audit']['ooxml_passed']}, score={fix_res['after_audit']['health_score']}",
+    )
+    return {
+        "filename": saved_name,
+        "download_url": f"/api/download/outputs/{saved_name}",
+        "fixed_base64": fix_res["fixed_base64"],
+        "before_audit": fix_res["before_audit"],
+        "after_audit": fix_res["after_audit"],
+        "changes_applied": fix_res["changes_applied"],
+        "stats": fix_res["stats"],
+    }
+
+
+@app.post("/api/word/cite-snippet")
+def api_word_cite_snippet(request: Request, payload: HarvestPreviewRequest):
+    verify_passcode(request)
+    ip, _, _ = enforce_moderation(request, endpoint="/api/word/cite-snippet")
+    hmac_sec = get_hmac_secret()
+
+    if not payload.query.strip():
+        raise HTTPException(status_code=400, detail="Kata kunci pencarian sitasi wajib diisi.")
+
+    refs = harvest_references(
+        query=payload.query.strip(),
+        min_sources=payload.min_sources,
+        max_sources=max(payload.min_sources + 2, 7),
+        max_age_years=payload.max_age_years,
+        deep_read_oa=payload.deep_read_oa,
+    )
+    refs = assign_in_text_keys(refs)
+    fragments = build_citation_fragments(refs)
+    moderation_store.record_activity(
+        ip_address=ip,
+        endpoint="/api/word/cite-snippet",
+        status="success",
+        hmac_secret=hmac_sec,
+        note=f"refs={fragments['count']}",
+    )
+    return fragments
 
 
 # --- Admin Moderation Dashboard & API (/admin) ---
