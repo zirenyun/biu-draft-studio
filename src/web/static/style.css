@@ -333,9 +333,9 @@ body {
   border-top: 1px solid var(--hairline);
   padding: 14px 16px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  font-size: 12.8px;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  font-size: 13px;
   color: var(--ink-2);
   animation: fadeIn 160ms var(--ease);
 }

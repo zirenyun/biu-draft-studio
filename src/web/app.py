@@ -884,6 +884,55 @@ def word_addin_manifest(request: Request, local: bool = Query(default=False)):
     )
 
 
+@app.get("/word-addin/install-windows.cmd")
+def word_addin_install_windows(request: Request, local: bool = Query(default=False)):
+    base_url = _resolve_word_addin_base_url(request, local=local)
+    manifest_url = f"{base_url}/word-addin/manifest.xml" + ("?local=true" if local else "")
+    cmd_script = (
+        "@echo off\r\n"
+        "title Pasang DraftLab ke Microsoft Word Desktop\r\n"
+        "setlocal\r\n"
+        'set "CAT_DIR=%LOCALAPPDATA%\\DraftLab\\WordCatalog"\r\n'
+        'set "REG_KEY=HKCU\\Software\\Microsoft\\Office\\16.0\\WEF\\TrustedCatalogs\\{9D6F4B20-3E51-4A84-B6E2-4C9A7F118D2A}"\r\n'
+        "\r\n"
+        "echo [1/3] Menyiapkan folder katalog di %CAT_DIR% ...\r\n"
+        'if not exist "%CAT_DIR%" mkdir "%CAT_DIR%"\r\n'
+        "\r\n"
+        "echo [2/3] Mengunduh manifest DraftLab terbaru ...\r\n"
+        f'powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri \'{manifest_url}\' -OutFile \'%CAT_DIR%\\draftlab-word-manifest.xml\' -UseBasicParsing"\r\n'
+        "if errorlevel 1 (\r\n"
+        "    echo Gagal mengunduh manifest. Periksa koneksi internet Anda.\r\n"
+        "    pause\r\n"
+        "    exit /b 1\r\n"
+        ")\r\n"
+        "\r\n"
+        "echo [3/3] Mendaftarkan DraftLab langsung ke Microsoft Word Desktop ...\r\n"
+        'reg add "%REG_KEY%" /v "Id" /t REG_SZ /d "{9D6F4B20-3E51-4A84-B6E2-4C9A7F118D2A}" /f >nul\r\n'
+        'reg add "%REG_KEY%" /v "Url" /t REG_SZ /d "%CAT_DIR%" /f >nul\r\n'
+        'reg add "%REG_KEY%" /v "Flags" /t REG_DWORD /d 1 /f >nul\r\n'
+        "\r\n"
+        "echo.\r\n"
+        "echo BERHASIL! DraftLab sudah terdaftar di Microsoft Word Desktop Anda.\r\n"
+        "echo Membuka Microsoft Word sekarang...\r\n"
+        'start "" winword\r\n'
+        "echo.\r\n"
+        "echo Langkah di dalam Word:\r\n"
+        "echo   1. Klik menu Insert (Sisipkan) ^> Add-ins / Get Add-ins\r\n"
+        "echo   2. Pilih tab Shared Folder (Folder Bersama)\r\n"
+        "echo   3. Klik DraftLab ^> Add. Tombol Buka DraftLab akan muncul di tab Home!\r\n"
+        "echo.\r\n"
+        "pause\r\n"
+    )
+    return Response(
+        content=cmd_script,
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="Install-DraftLab-Word.cmd"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @app.post("/api/word/template-base64")
 async def api_word_template_base64(
     request: Request,

@@ -41,33 +41,47 @@
         <p class="hero-sub">Unggah foto catatan atau ketik data singkat, lalu unduh .docx A4 lengkap dengan jurnal ber-DOI nyata.</p>
       </div>
 
-      <!-- Collapsible Onboarding & Google AI Studio Gemini API Key Guide -->
-      <details class="guide-box stagger-1">
+      <!-- Collapsible Onboarding, Word Add-in Install Guide & Gemini API Key -->
+      <details class="guide-box stagger-1" open>
         <summary class="guide-summary">
-          <span>Tutorial singkat &amp; cara buat Gemini API Key gratis</span>
+          <span>Panduan lengkap: Cara pakai, pasang di Microsoft Word &amp; Gemini API Key gratis</span>
           <svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <polyline points="6 9 12 15 18 9" />
           </svg>
         </summary>
         <div class="guide-body">
           <div class="guide-col">
-            <h3>Alur cepat (3 langkah)</h3>
+            <h3>1. Pakai langsung di Web (paling mudah)</h3>
             <ol>
-              <li>Pilih template tersedia atau unggah PDF panduan baru.</li>
-              <li>Scan foto catatan data praktikum (atau ketik/tempel CSV) lalu koreksi jika ada sel berwarna kuning/merah.</li>
-              <li>Klik <strong>Buat laporan .docx</strong> (atau <code>Ctrl+Enter</code>).</li>
+              <li><strong>Format PDF:</strong> Biarkan template bawaan (FISTAN) atau unggah PDF panduan kampus Anda.</li>
+              <li><strong>Data Hasil:</strong> Ketik singkat, klik <em>Isi contoh data</em>, atau foto tabel catatan lalu klik <strong>Scan Foto</strong>.</li>
+              <li><strong>Metode (opsional):</strong> Buka laci <em>Bahan, Alat &amp; Prosedur</em> bila ingin mengunggah file <code>.docx/.pdf/foto</code> metode Anda sendiri.</li>
+              <li>Klik <strong>Buat laporan .docx</strong> (atau tekan <code>Ctrl+Enter</code>). Laporan A4 + sitasi DOI nyata langsung terunduh.</li>
             </ol>
-            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+            <div style="margin-top:8px;">
               <button type="button" class="preset-btn" id="btnStartTourGuide">Jalankan tur sorotan 4 langkah →</button>
-              <a class="preset-btn" href="/word-addin/manifest.xml" download="draftlab-word-manifest.xml" style="text-decoration:none;">Pasang di Microsoft Word (manifest.xml)</a>
             </div>
           </div>
+
           <div class="guide-col">
-            <h3>Membuat Gemini API Key gratis</h3>
+            <h3>2. Pasang di Microsoft Word (Desktop &amp; Web)</h3>
+            <p style="margin:0 0 6px;font-size:12.5px;color:var(--ink-2);">Browser tidak bisa menyuntikkan add-in secara diam-diam demi keamanan Windows, jadi cukup pilih salah satu cara instan ini:</p>
             <ol>
-              <li>Buka <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> dan login dengan akun Gmail Anda.</li>
-              <li>Klik <strong>Create API key</strong> lalu pilih proyek baru/default.</li>
-              <li>Salin key (<code>AIza...</code>) dan tempel di pilihan <strong>Pakai AI Gemini</strong> untuk scan foto otomatis &amp; narasi lebih kaya.</li>
+              <li><strong>Word Desktop (Windows, 1-Klik):</strong> Unduh &amp; klik 2x installer <code>.cmd</code> di bawah (bila muncul <em>Windows protected your PC</em>, klik <strong>More info → Run anyway</strong>). Installer otomatis mendaftarkan DraftLab &amp; membuka Word. Di Word klik <strong>Insert → Add-ins → Shared Folder → DraftLab → Add</strong>.</li>
+              <li><strong>Word Online / Web (Gratis di Browser):</strong> Unduh <code>manifest.xml</code>, buka <a href="https://www.office.com" target="_blank" rel="noopener">office.com</a> → Word → <strong>Add-ins → Upload My Add-in</strong> → pilih file XML.</li>
+            </ol>
+            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+              <a class="preset-btn" href="/word-addin/install-windows.cmd" download="Install-DraftLab-Word.cmd" style="text-decoration:none;font-weight:600;">Unduh Installer 1-Klik Word (.cmd)</a>
+              <a class="preset-btn" href="/word-addin/manifest.xml" download="draftlab-word-manifest.xml" style="text-decoration:none;">Unduh manifest.xml (Word Web)</a>
+            </div>
+          </div>
+
+          <div class="guide-col">
+            <h3>3. Gemini API Key gratis (opsional)</h3>
+            <ol>
+              <li>Anda bisa langsung pakai mode <strong>Gratis tanpa API Key</strong> (tetap menarik jurnal DOI live!).</li>
+              <li>Untuk scan foto otomatis &amp; narasi lebih luwes, buka <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> dan login Gmail.</li>
+              <li>Klik <strong>Create API key</strong>, salin kode (<code>AIza...</code>), lalu tempel di mode <strong>Pakai AI Gemini</strong>.</li>
             </ol>
           </div>
         </div>

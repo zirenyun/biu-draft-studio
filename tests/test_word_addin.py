@@ -197,7 +197,7 @@ def test_word_addin_ui_manifest_icons_and_api_endpoints(tmp_path: Path) -> None:
     assert not re.search(r"\bbiu\b", r_pane.text, re.IGNORECASE)
     assert "frame-ancestors" in r_pane.headers.get("Content-Security-Policy", "")
 
-    # 2. Manifest XML validity
+    # 2. Manifest XML validity & Windows 1-Click .cmd installer
     r_man = client.get("/word-addin/manifest.xml")
     assert r_man.status_code == 200
     assert "xml" in r_man.headers.get("content-type", "").lower()
@@ -205,6 +205,12 @@ def test_word_addin_ui_manifest_icons_and_api_endpoints(tmp_path: Path) -> None:
     assert man_root.tag.endswith("OfficeApp")
     assert 'DefaultValue="DraftLab"' in r_man.text
     assert "/word-addin" in r_man.text
+
+    r_cmd = client.get("/word-addin/install-windows.cmd")
+    assert r_cmd.status_code == 200
+    assert "TrustedCatalogs" in r_cmd.text
+    assert "draftlab-word-manifest.xml" in r_cmd.text
+    assert "start \"\" winword" in r_cmd.text
 
     # 3. Office Add-in PNG icons
     for sz in (16, 32, 64, 80):
